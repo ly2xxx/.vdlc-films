@@ -6,6 +6,7 @@ from pathlib import Path
 
 from vdlc.book import BookInputError, book_film
 from vdlc.canvas import CanvasInputError, canvas_film
+from vdlc.config import ConfigError
 from vdlc.lint import BlockedTerm, blocklist, lint_prompt
 from vdlc.pictures import PicturesInputError, pictures_film
 from vdlc.refs import RefsInputError, refs_film
@@ -96,7 +97,14 @@ def main(argv: list[str] | None = None) -> int:
             report, clean = book_film(args.film, force=args.force, allow_failed=args.allow_failed)
         else:
             return 2
-    except (FileNotFoundError, CanvasInputError, RefsInputError, PicturesInputError, BookInputError) as exc:
+    except (
+        FileNotFoundError,
+        ConfigError,
+        CanvasInputError,
+        RefsInputError,
+        PicturesInputError,
+        BookInputError,
+    ) as exc:
         error = Report("VDLC")
         error.add("fail", "input", str(exc))
         error.emit()

@@ -1,13 +1,23 @@
 """Draw one reference sheet per character and prop the script uses."""
 
+import base64
+import io
 import json
+import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from vdlc.lint import lint_prompt
-from vdlc.vault import Card, Film
+from PIL import Image, ImageOps
+
+from vdlc.config import load_config
+from vdlc.gemini import generate
+from vdlc.lint import BlockedTerm, blocklist, lint_prompt
+from vdlc.ollama import chat
+from vdlc.report import Report
+from vdlc.vault import Card, Film, load_film
 
 
 class RefsInputError(ValueError):
@@ -229,3 +239,77 @@ def build_plan(film: Film, script: dict, force: bool, terms: list[str]) -> tuple
         find_ref_line(card.path, key)
         plans.append(RefPlan(card=card, key=key, target=target, image_prompt=image_prompt, vision_prompt=check_prompt))
     return plans, skipped, exists
+
+
+def vision_passed(card: Card, reply: dict) -> tuple[bool, str]:
+    if not isinstance(reply, dict):
+        return False, "vision reply is not an object"
+    ok = reply.get("matches_card") is True and reply.get("no_text_artifacts") is True
+    if card.type == "character":
+        ok = ok and reply.get("one_person") is True
+    return (True, "") if ok else (False, str(reply.get("reason", "")))
+
+
+def save_sheet_jpeg(raw: bytes, target: Path) -> None:
+    with Image.open(io.BytesIO(raw)) as opened:
+        image = opened.convert("RGB")
+    fitted = ImageOps.fit(image, (1536, 1024), method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(target.name + ".tmp")
+    fitted.save(tmp, format="JPEG", quality=85)
+    os.replace(tmp, target)
+
+
+def set_ref_value(card_path: Path, key: str, value: str) -> None:
+    lines = card_path.read_bytes().decode("utf-8").splitlines(keepends=True)
+    index, match = find_ref_line(card_path, key)
+    lines[index] = (
+        match.group("lead") + '["' + value + '"]' + match.group("trail")
+        + (match.group("comment") or "") + (match.group("newline") or "")
+    )
+    card_path.write_bytes("".join(lines).encode("utf-8"))
+
+
+def refs_film(
+    film_path: str | Path,
+    force: bool = False,
+    image_post_json: Callable[[str, dict[str, str], dict], dict] | None = None,
+    vision_post_json: Callable[[str, dict[str, str], dict], dict] | None = None,
+) -> tuple[Report, bool]:
+    report = Report(f"VDLC refs: {film_path}")
+    film = load_film(film_path)
+    script = read_script(film)
+    terms = blocklist(film.root)
+    try:
+        plans, skipped, exists = build_plan(film, script, force, terms)
+    except BlockedTerm as exc:
+        report.add("fail", "ip-blocklist", f"blocked term {exc.term}")
+        return report, False
+    for card in skipped:
+        report.add("ok", f"{card.type} {card.id}", "skipped: existing personal refs")
+    for card in exists:
+        report.add("ok", f"{card.type} {card.id}", "exists")
+    cfg = load_config()
+    clean = True
+    for plan in plans:
+        reason = ""
+        for attempt in range(3):
+            raw = generate(plan.image_prompt, [], "3:2", "1K", post_json=image_post_json)
+            encoded = base64.b64encode(raw).decode("ascii")
+            if vision_post_json is None:
+                reply = chat(plan.vision_prompt, cfg.vision_model, images=[encoded], as_json=True)
+            else:
+                reply = chat(plan.vision_prompt, cfg.vision_model, images=[encoded], as_json=True,
+                             post_json=vision_post_json)
+            passed, reason = vision_passed(plan.card, reply)
+            if passed:
+                save_sheet_jpeg(raw, plan.target)
+                set_ref_value(plan.card.path, plan.key, f"cards/refs/{plan.card.id}.jpg")
+                note = "generated" if attempt == 0 else f"generated after {attempt} redraw(s)"
+                report.add("ok", f"{plan.card.type} {plan.card.id}", note)
+                break
+        else:
+            clean = False
+            report.add("fail", f"{plan.card.type} {plan.card.id}",
+                       f"vision check failed after 3 generations: {reason}")
+    return report, clean

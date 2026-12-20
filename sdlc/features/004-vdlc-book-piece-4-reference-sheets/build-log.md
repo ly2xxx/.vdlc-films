@@ -20,3 +20,15 @@ Added `vdlc/refs.py` with script reading, card selection (characters first, in f
 - On the real vault, `prop_forms(bag-chevron)` gives `['Computer bag', 'Sports bag']`, and `dad-v2`'s `face_refs` line splits into value `[]` plus its `# TODO` comment.
 
 Deviations: none.
+
+## Phase 3: Generate, vision-check, retry and record
+
+Status: passed. Files changed: vdlc/refs.py, tests/test_refs.py.
+
+Added `refs_film`, which generates each planned reference sheet with Gemini, checks it with the Ollama vision model, retries up to 3 times, saves the passing sheet as a 1536x1024 JPEG under cards/refs/ and writes its path into the card's front-matter line (keeping any trailing comment). Blocked terms and failed vision checks become fail rows in the report.
+
+Commands:
+- `python3 ../.github/actions/sdlc-stage/sdlc_stage.py verify --test-command 'python -m pytest -q' --feature 004-vdlc-book-piece-4-reference-sheets --phase 3` → Result: PASSED (20 passed).
+
+Deviations:
+- The report note on a retried pass reads "generated after N redraw(s)" so a reviewer can see how often the vision check rejected a draw; the plan only said "generated".

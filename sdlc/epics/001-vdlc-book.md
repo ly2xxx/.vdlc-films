@@ -5,7 +5,7 @@ Design: [`docs/vdlc-book.md`](../../docs/vdlc-book.md) · Base branch: `main` ·
 | Piece | Feature | Issue | Pull request | Status |
 | :-- | :-- | :-- | :-- | :-- |
 | 1: Vault loader and check | 001-vdlc-book-piece-1-vault-loader | #3 | #8 | merged |
-| 2: Canvas from a sketch photo | | | | planned |
+| 2: Canvas from a sketch photo | 002-vdlc-book-piece-2-canvas-from | #10 | #15 | merged |
 | 3: Script | | | | planned |
 | 4: Reference sheets | | | | planned |
 | 5: Scene pictures and consistency check | | | | planned |
@@ -17,8 +17,9 @@ pipeline's pull request is open), `merged`.
 
 ## Next
 
-Start piece 2.
+Start piece 3.
 
 ## Deviations and follow-ups
 
 - Piece 1: no plan deviations. Ollama review concerns carried into piece 2: missing film folder exits 0; tests may write to the real job summary; prop prompt reads every table row. Its PyYAML 6.0.5 concern was wrong (CI installed it).
+- Piece 2: test fix in phase 4 (force test kept the real source photo); only the first character/prop per page is linked; `--force` checks the old canvas. Live vision call not yet exercised (piece 7).

@@ -100,10 +100,19 @@ Read from the code and docs on 2026-12-20. Use these exactly.
   `__main__.build_parser()`, `main(argv)`, `check_film(film_path, root=None)
   -> (Report, bool)`. Tests: `tests/conftest.py` fixture `vault` (chdir into a
   `tmp_path` repo root), `tests/test_{config,lint,report,vault,main,ollama}.py`.
-- Known gaps from piece 1's review, fixed in piece 2: `check` on a missing
-  film folder exits 0; tests calling `main()` may append to a real
-  `GITHUB_STEP_SUMMARY`. `Card.negative_terms` reads `- ` bullets only, so the
-  style card's `> ` quoted negative terms give `[]`.
+- Piece 2 (PR 15): `load_film` raises `FileNotFoundError` for a missing film
+  folder or `scenes/` (`main` exits 2); `Card.negative_terms` also reads the
+  `> ` quote; autouse fixture clears `GITHUB_STEP_SUMMARY`. `vdlc/canvas.py`:
+  `CanvasInputError`, `SceneSpec`, `SceneRecord`, `slugify`, `scene_key`,
+  `scene_basename(scene, title)` (scene files are
+  `scenes/<scene_key>-<slug(title)>.md`), `request_page`, `parse_reply`,
+  `crop_bbox`, `write_crop`, `write_scene`, `ensure_cards`, `build_canvas`,
+  `canvas_film(film_path, force=False, post_json=None) -> (Report, bool)`.
+  `main` catches `FileNotFoundError` and `CanvasInputError` → exit 2.
+  Patch `vdlc.canvas.post_json` in tests. Pillow is in `requirements.txt`.
+- Known gaps (not to fix unless a piece says so): a generated scene links only
+  the first character and prop of its page; `canvas --force` runs `check` on the
+  existing `story.canvas`, not the generated one.
 
 ## Piece 1: Vault loader and check
 

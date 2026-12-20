@@ -12,7 +12,7 @@ from typing import Any
 
 from PIL import Image, ImageOps
 
-from vdlc.config import load_config
+from vdlc.config import Config, load_config, resolve_backend
 from vdlc.gemini import generate
 from vdlc.lint import BlockedTerm, blocklist, lint_prompt
 from vdlc.ollama import chat
@@ -270,6 +270,12 @@ def set_ref_value(card_path: Path, key: str, value: str) -> None:
     card_path.write_bytes("".join(lines).encode("utf-8"))
 
 
+def _sketch_note(cfg: Config) -> str:
+    if cfg.image_backend == "sketch":
+        return "sketch draft: VDLC_IMAGE_BACKEND=sketch"
+    return "sketch draft: no GEMINI_API_KEY, no reference sheets"
+
+
 def refs_film(
     film_path: str | Path,
     force: bool = False,
@@ -278,6 +284,15 @@ def refs_film(
 ) -> tuple[Report, bool]:
     report = Report(f"VDLC refs: {film_path}")
     film = load_film(film_path)
+    cfg = load_config()
+    backend = resolve_backend(cfg)
+    if backend == "sketch":
+        script = read_script(film)
+        report.add("warn", "backend", _sketch_note(cfg))
+        character_ids, prop_ids = selected_ids(script)
+        for card_id in [*character_ids, *prop_ids]:
+            report.add("ok", card_id, "sketch draft: no sheet")
+        return report, True
     script = read_script(film)
     terms = blocklist(film.root)
     try:
@@ -289,7 +304,6 @@ def refs_film(
         report.add("ok", f"{card.type} {card.id}", "skipped: existing personal refs")
     for card in exists:
         report.add("ok", f"{card.type} {card.id}", "exists")
-    cfg = load_config()
     clean = True
     for plan in plans:
         reason = ""

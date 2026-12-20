@@ -4,6 +4,7 @@ import argparse
 import re
 from pathlib import Path
 
+from vdlc.canvas import CanvasInputError, canvas_film
 from vdlc.lint import BlockedTerm, blocklist, lint_prompt
 from vdlc.report import Report
 from vdlc.vault import load_film
@@ -54,22 +55,28 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("check", help="Check a film folder and its cards.")
     check.add_argument("film")
+    canvas = commands.add_parser("canvas", help="Build a first-draft canvas from source photos.")
+    canvas.add_argument("film")
+    canvas.add_argument("--force", action="store_true")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.command == "check":
-        try:
+    try:
+        if args.command == "check":
             report, clean = check_film(args.film)
-        except FileNotFoundError as exc:
-            error = Report("VDLC")
-            error.add("fail", "input", str(exc))
-            error.emit()
+        elif args.command == "canvas":
+            report, clean = canvas_film(args.film, force=args.force)
+        else:
             return 2
-        report.emit()
-        return 0 if clean else 1
-    return 2
+    except (FileNotFoundError, CanvasInputError) as exc:
+        error = Report("VDLC")
+        error.add("fail", "input", str(exc))
+        error.emit()
+        return 2
+    report.emit()
+    return 0 if clean else 1
 
 
 if __name__ == "__main__":

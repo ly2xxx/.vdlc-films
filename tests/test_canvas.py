@@ -173,3 +173,157 @@ def test_ensure_cards_lints_created_prompt(vault):
         ensure_cards(film, [{"id": "bad", "name": "Bad", "look": "Walter Mitty"}], [], blocklist(film.root))
     assert exc.value.term == "Walter Mitty"
     assert not (vault / "cards/characters/bad.md").exists()
+
+
+FILM = "films/001-walter-dad"
+
+TWO_SCENES = {
+    "title": "Test",
+    "logline": "A test page",
+    "scenes": [
+        {"scene": "2A", "title": "Commute", "layer": "reality", "action": ["Dad stands on the bus"],
+         "dialogue": [], "transcription": "", "guesses": ["mumbled"], "bbox": [0.1, 0.2, 0.6, 0.7]},
+        {"scene": "2B", "title": "Longboard", "layer": "daydream", "action": ["Dad rides"],
+         "dialogue": [], "transcription": "", "guesses": [], "bbox": None},
+    ],
+    "characters": [{"id": "dad-v2", "name": "Dad", "look": "office clothes"}],
+    "props": [{"id": "bag-chevron", "forms": ["computer bag"]}],
+}
+
+
+def _install_vision(monkeypatch, reply, calls=None):
+    def fake(url, headers, body):
+        if calls is not None:
+            calls.append(body)
+        return {"message": {"content": json.dumps(reply)}}
+
+    monkeypatch.setattr("vdlc.canvas.post_json", fake)
+
+
+def _fresh_source(vault):
+    film = vault / FILM
+    for old in (film / "sources").glob("*.jpg"):
+        old.unlink()
+    Image.new("RGB", (1000, 800), "white").save(film / "sources/page.jpg", format="JPEG")
+
+
+def _snapshot(vault):
+    film = vault / FILM
+    files = [film / "story.canvas", *film.glob("scenes/*.md"), *film.glob("sketches/*.jpg"), *vault.glob("cards/**/*.md")]
+    return {f: f.read_bytes() for f in files}
+
+
+def test_canvas_main_generates_two_scene_page(vault, monkeypatch):
+    from vdlc.__main__ import main
+
+    film = vault / FILM
+    (film / "story.canvas").unlink()
+    for old in [*film.glob("scenes/*.md"), *film.glob("sketches/*.jpg")]:
+        old.unlink()
+    _fresh_source(vault)
+    monkeypatch.setenv("VDLC_VISION_MODEL", "test-vision")
+    _install_vision(monkeypatch, TWO_SCENES)
+    assert main(["canvas", FILM]) == 0
+    canvas = json.loads((film / "story.canvas").read_text(encoding="utf-8"))
+    assert "nodes" in canvas and "edges" in canvas
+    assert _box(_node(canvas, "g-2a")) == (0, 0, 440, 760)
+    assert _box(_node(canvas, "g-2b")) == (520, 0, 440, 760)
+    ids = {n["id"] for n in canvas["nodes"]}
+    assert {"sc-2a", "sc-2b", "sk-2a"} <= ids
+    assert "sk-2b" not in ids
+    assert _node(canvas, "card-style")["y"] == 1000
+    assert _node(canvas, "card-ip")["y"] == 1000
+    assert (film / "scenes/2a-commute.md").exists()
+    assert (film / "scenes/2b-longboard.md").exists()
+    scenes = load_film(FILM).scenes
+    assert [(s.scene, s.order) for s in scenes] == [("2A", 1), ("2B", 2)]
+    assert all(s.style == "[[2p5d-ink]]" and s.status == "draft" for s in scenes)
+    with Image.open(film / "sketches/2a-commute.jpg") as crop:
+        assert crop.format == "JPEG"
+        assert crop.size == (500, 400)
+    assert "[guess: mumbled]" in scenes[0].body
+
+
+def test_canvas_skip_existing_canvas(vault, capsys):
+    from vdlc.__main__ import main
+
+    before = _snapshot(vault)
+    assert main(["canvas", FILM]) == 0
+    assert "exists" in capsys.readouterr().out
+    assert _snapshot(vault) == before
+
+
+def test_canvas_force_writes_generated_canvas(vault, monkeypatch):
+    from vdlc.__main__ import main
+
+    film = vault / FILM
+    original = (film / "story.canvas").read_bytes()
+    (film / "story.generated.canvas").write_bytes(b"old")
+    _install_vision(monkeypatch, TWO_SCENES)
+    assert main(["canvas", FILM, "--force"]) == 0
+    assert (film / "story.canvas").read_bytes() == original
+    assert (film / "story.generated.canvas").read_bytes() != b"old"
+    assert (film / "scenes/2a-commute.md").exists()
+    assert (film / "scenes/2b-longboard.md").exists()
+
+
+def test_canvas_check_failure_exits_1(vault, monkeypatch, capsys):
+    import vdlc.__main__ as cli
+    from vdlc.report import Report
+
+    (vault / FILM / "story.canvas").unlink()
+    _fresh_source(vault)
+    _install_vision(monkeypatch, TWO_SCENES)
+    monkeypatch.setattr(cli, "check_film", lambda *a, **k: (Report("check"), False))
+    assert cli.main(["canvas", FILM]) == 1
+    assert "check failed" in capsys.readouterr().out
+
+
+def test_canvas_no_sources_exits_2(vault):
+    from vdlc.__main__ import main
+
+    film = vault / FILM
+    (film / "story.canvas").unlink()
+    for old in (film / "sources").glob("*.jpg"):
+        old.unlink()
+    assert main(["canvas", FILM]) == 2
+    assert not (film / "story.canvas").exists()
+
+
+def test_canvas_empty_scenes_exits_2(vault, monkeypatch):
+    from vdlc.__main__ import main
+
+    film = vault / FILM
+    (film / "story.canvas").unlink()
+    _install_vision(monkeypatch, {"scenes": []})
+    assert main(["canvas", FILM]) == 2
+    assert not (film / "story.canvas").exists()
+
+
+def test_canvas_blocked_vision_prompt_is_not_sent(vault, monkeypatch, capsys):
+    from vdlc.__main__ import main
+
+    (vault / FILM / "story.canvas").unlink()
+    monkeypatch.setattr("vdlc.canvas.vision_prompt", lambda: "Walter Mitty")
+    called = []
+
+    def fake(url, headers, body):
+        called.append(body)
+        raise AssertionError("must not be called")
+
+    monkeypatch.setattr("vdlc.canvas.post_json", fake)
+    assert main(["canvas", FILM]) == 1
+    assert "Walter Mitty" in capsys.readouterr().out
+    assert called == []
+
+
+def test_canvas_blocked_card_prompt_exits_1(vault, monkeypatch, capsys):
+    from vdlc.__main__ import main
+
+    (vault / FILM / "story.canvas").unlink()
+    _fresh_source(vault)
+    reply = dict(TWO_SCENES, scenes=TWO_SCENES["scenes"][:1],
+                 characters=[{"id": "bad", "name": "Bad", "look": "Walter Mitty"}], props=[])
+    _install_vision(monkeypatch, reply)
+    assert main(["canvas", FILM]) == 1
+    assert "Walter Mitty" in capsys.readouterr().out

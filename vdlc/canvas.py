@@ -11,10 +11,11 @@ import yaml
 from PIL import Image
 
 from vdlc.config import load_config
-from vdlc.lint import BlockedTerm, lint_prompt
+from vdlc.lint import BlockedTerm, blocklist, lint_prompt
 from vdlc.ollama import chat
 from vdlc.ollama import post_json
-from vdlc.vault import Film
+from vdlc.report import Report
+from vdlc.vault import Film, load_film
 
 
 class CanvasInputError(ValueError):
@@ -325,3 +326,70 @@ def build_canvas(film: Film, records: list[SceneRecord], card_paths: dict[str, P
         edges.append({"id": "style-ip", "fromNode": "card-style", "fromSide": "right", "toNode": "card-ip",
                       "toSide": "left", "toEnd": "arrow", "label": "banned words"})
     return {"nodes": nodes, "edges": edges}
+
+
+def canvas_film(
+    film_path: str | Path,
+    force: bool = False,
+    post_json: Callable[[str, dict[str, str], dict], dict] | None = None,
+) -> tuple[Report, bool]:
+    post_json_fn = post_json if post_json is not None else globals()["post_json"]
+    film = load_film(film_path)
+    report = Report(f"VDLC canvas: {film_path}")
+    if film.canvas is not None and not force:
+        report.add("ok", "story.canvas", "exists")
+        return report, True
+    terms = blocklist(film.root)
+    try:
+        lint_prompt(vision_prompt(), terms)
+    except BlockedTerm as exc:
+        report.add("fail", "vision prompt", f"blocked term {exc.term}")
+        return report, False
+    sources = sorted((film.path / "sources").glob("*.jpg"))
+    if not sources:
+        raise CanvasInputError(f"no sources/*.jpg in {film.path / 'sources'}")
+    pages = []
+    for source in sources:
+        reply = request_page(source, vision_prompt(), post_json=post_json_fn)
+        scenes, characters, props = parse_reply(reply)
+        if not scenes:
+            raise CanvasInputError("vision reply has no scenes")
+        pages.append((source, scenes, characters, props))
+        report.add("ok", f"source {source.name}", f"{len(scenes)} scenes read")
+    all_characters = [c for page in pages for c in page[2]]
+    all_props = [p for page in pages for p in page[3]]
+    try:
+        card_paths = ensure_cards(film, all_characters, all_props, terms)
+    except BlockedTerm as exc:
+        report.add("fail", "card prompt", f"blocked term {exc.term}")
+        return report, False
+    records: list[SceneRecord] = []
+    order = 1
+    for page_source, page_scenes, page_characters, page_props in pages:
+        character_id = str(page_characters[0].get("id")) if page_characters else None
+        prop_id = str(page_props[0].get("id")) if page_props else None
+        for spec in page_scenes:
+            basename = scene_basename(spec.scene, spec.title)
+            scene_path = film.path / "scenes" / f"{basename}.md"
+            sketch_path = film.path / "sketches" / f"{basename}.jpg"
+            has_crop = write_crop(page_source, sketch_path, spec.bbox, force=force)
+            sketch_rel = f"../sketches/{basename}.jpg" if has_crop else ""
+            write_scene(film, spec, character_id=character_id, prop_id=prop_id,
+                        sketch_rel=sketch_rel, order=order, force=force)
+            records.append(SceneRecord(scene=spec.scene, title=spec.title, layer=spec.layer, path=scene_path,
+                                       sketch=sketch_path if has_crop else None,
+                                       character_id=character_id, prop_id=prop_id))
+            report.add("ok", f"scene {spec.scene}", f"{scene_path.name}{' + sketch' if has_crop else ''}")
+            order += 1
+    canvas = build_canvas(film, records, card_paths)
+    name = "story.generated.canvas" if force and (film.path / "story.canvas").exists() else "story.canvas"
+    target = film.path / name
+    target.write_text(json.dumps(canvas, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    from vdlc.__main__ import check_film
+
+    _check_report, clean = check_film(film.path, film.root)
+    if not clean:
+        report.add("fail", "check", "check failed")
+        return report, False
+    report.add("ok", "canvas", f"wrote {target.name}")
+    return report, True

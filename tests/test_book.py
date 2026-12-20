@@ -81,7 +81,8 @@ def test_manifest_shape_and_repo_relative_paths(vault):
     pdf, manifest_path = _outputs(film)
     assert pdf.exists() and manifest_path.exists()
     manifest = _manifest(film)
-    assert set(manifest) == {"film", "title", "logline", "pages"}
+    assert set(manifest) == {"film", "title", "logline", "pages", "backend"}
+    assert manifest["backend"] == "gemini"
     assert manifest["film"] == "001-walter-dad"
     assert manifest["title"] == "Test Film" and manifest["logline"] == "A logline."
     pages = manifest["pages"]
@@ -340,3 +341,80 @@ def test_long_han_text_wraps_inside_the_page():
     assert len(lines) > 1
     assert all(stringWidth(line, "STSong-Light", 11) <= 348 for line in lines)
     assert "".join(lines) == "你" * 200
+
+
+import vdlc.book
+
+DRAFT_LINE = "Sketch draft: pictures are the notebook sketches"
+
+
+def _record_draw_text(monkeypatch):
+    calls = []
+    original = vdlc.book._draw_text
+
+    def recording(c, text, x, y, font_size=11, *args, **kwargs):
+        calls.append({"text": text, "x": x, "y": y, "font_size": font_size})
+        return original(c, text, x, y, font_size, *args, **kwargs)
+
+    monkeypatch.setattr(vdlc.book, "_draw_text", recording)
+    return calls
+
+
+def _backend_rows(report):
+    return [row for row in report.rows if row.item == "backend"]
+
+
+def test_manifest_backend_sketch_and_draft_line(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film)
+    _write_checks(film, {pid: dict(PASSED, backend="sketch") for pid in ("p1", "p2")})
+    monkeypatch.setenv("VDLC_IMAGE_BACKEND", "sketch")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    calls = _record_draw_text(monkeypatch)
+    report, clean = book_film(FILM, force=True)
+    assert clean is True
+    assert _manifest(film)["backend"] == "sketch"
+    rows = _backend_rows(report)
+    assert len(rows) == 1 and rows[0].status == "warn" and rows[0].note == "sketch"
+    draft = [call for call in calls if call["text"] == DRAFT_LINE]
+    assert len(draft) == 1
+    assert draft[0]["font_size"] == 11 and draft[0]["y"] == A5[1] - 180
+
+
+def test_manifest_backend_mixed_and_draft_line(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film)
+    _write_checks(film, {"p1": dict(PASSED, backend="sketch"), "p2": dict(PASSED, backend="gemini")})
+    calls = _record_draw_text(monkeypatch)
+    report, clean = book_film(FILM, force=True)
+    assert clean is True
+    assert _manifest(film)["backend"] == "mixed"
+    assert [row.note for row in _backend_rows(report)] == ["mixed"]
+    assert any(call["text"] == DRAFT_LINE for call in calls)
+
+
+def test_manifest_backend_missing_counts_as_gemini(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film)
+    calls = _record_draw_text(monkeypatch)
+    report, clean = book_film(FILM, force=True)
+    assert clean is True
+    assert _manifest(film)["backend"] == "gemini"
+    assert _backend_rows(report) == []
+    assert not any(call["text"] == DRAFT_LINE for call in calls)
+
+
+def test_book_bad_backend_main_exits_2(vault, capsys, monkeypatch):
+    monkeypatch.setenv("VDLC_IMAGE_BACKEND", "wat")
+    _valid_book(_film(vault))
+    assert main(["book", FILM]) == 2
+    out = capsys.readouterr().out
+    assert "| fail |" in out and "input" in out and "VDLC_IMAGE_BACKEND" in out
+
+
+def test_book_gemini_without_key_main_exits_2(vault, capsys, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("VDLC_IMAGE_BACKEND", "gemini")
+    _valid_book(_film(vault))
+    assert main(["book", FILM]) == 2
+    assert "GEMINI_API_KEY" in capsys.readouterr().out

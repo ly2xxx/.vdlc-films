@@ -32,3 +32,13 @@ Deviations:
 - `_save_sketch_jpeg` converts inside the `with` block and saves after it; same result as the plan's code.
 - Added `test_pictures_sketch_scales_down_large_crop` (3000x1000 → 1536x512) and updated the exact Gemini entry in `test_vision_pass_first_time_writes_checks_and_exit_0` to include the backend, as the plan asks.
 
+## Phase 4: Book backend metadata and sketch-draft title page
+
+Status: passed. Files: `vdlc/book.py`, `tests/test_book.py`.
+
+`book_film` resolves the backend first (bad settings exit 2), records `book.json["backend"]` as `gemini`, `sketch` or `mixed` from the page checks (a missing backend counts as `gemini`), and when it isn't `gemini` draws "Sketch draft: pictures are the notebook sketches" on the title page at 11 pt, `height - 180`, through `_draw_text`, and adds a `warn` `backend` report row.
+
+Commands: `python -m pytest tests/test_book.py -v` → 30 passed; `verify --full` → whole suite 230 passed, Verify blocks of phases 1–4 passed (exit 0).
+
+Deviations: the draft line passes `max_width=text_width` to `_draw_text` so it wraps like the logline; the `book.json` key set in `test_manifest_shape_and_repo_relative_paths` now includes `backend`.
+

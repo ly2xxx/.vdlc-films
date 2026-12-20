@@ -1,11 +1,14 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
 from PIL import Image
+from reportlab.lib.pagesizes import A5
+from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from vdlc.__main__ import main
-from vdlc.book import book_film
+from vdlc.book import _fit_size, _wrap, book_film
 
 FILM = "films/001-walter-dad"
 PASSED = {"scores": {}, "issues": [], "attempts": 1, "passed": True}
@@ -242,3 +245,98 @@ def test_summary_appended(vault, monkeypatch, tmp_path):
     _valid_book(film)
     assert main(["book", str(film)]) == 0
     assert "VDLC book:" in summary.read_text(encoding="utf-8")
+
+
+PAGE_RE = re.compile(rb"/Type\s*/Page\b")
+MEDIABOX_RE = re.compile(rb"/MediaBox\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\]")
+
+
+def _pdf(film: Path) -> bytes:
+    return _outputs(film)[0].read_bytes()
+
+
+def test_fit_size_preserves_aspect_ratio():
+    assert _fit_size(200, 100, 100, 100) == (100, 50)
+    assert _fit_size(100, 200, 100, 100) == (50, 100)
+
+
+def test_pdf_has_three_pages_for_two_panels_and_a5_media_box(vault):
+    film = _film(vault)
+    _valid_book(film)
+    assert book_film(FILM)[1] is True
+    data = _pdf(film)
+    assert len(PAGE_RE.findall(data)) == 3
+    box = MEDIABOX_RE.search(data)
+    assert box is not None
+    x0, y0, x1, y1 = (float(v) for v in box.groups())
+    assert (x0, y0) == (0, 0)
+    assert x1 == pytest.approx(A5[0], abs=0.01) and y1 == pytest.approx(A5[1], abs=0.01)
+    assert x1 < y1
+
+
+def test_pdf_title_and_panel_text_and_images(vault):
+    film = _film(vault)
+    dialogue = [{"speaker": "Alice", "line": "Hello", "gloss": "greeting"}]
+    _write_script(film, [_scene(_panel("p1", "First narration.", dialogue), _panel("p2"))])
+    _write_picture(film, "p1")
+    _write_picture(film, "p2", (10, 200, 10))
+    _write_checks(film, {"p1": dict(PASSED), "p2": dict(PASSED)})
+    assert book_film(FILM)[1] is True
+    data = _pdf(film)
+    for text in (b"Test Film", b"A logline.", b"First narration.", b"Alice: Hello", b"greeting",
+                 b"Helvetica-Oblique"):
+        assert text in data
+    assert data.count(b"/Subtype /Image") == 2
+
+
+def test_han_text_uses_stsong_light(vault):
+    film = _film(vault)
+    _write_script(film, [_scene(_panel("p1", "你好世界"))])
+    _write_picture(film, "p1")
+    _write_checks(film, {"p1": dict(PASSED)})
+    assert book_film(FILM)[1] is True
+    assert b"STSong-Light" in _pdf(film)
+
+
+def test_allow_failed_missing_picture_omits_image_but_keeps_text(vault):
+    film = _film(vault)
+    dialogue = [{"speaker": "Bob", "line": "Still here", "gloss": "gloss"}]
+    _write_script(film, [_scene(_panel("p1", "Narration stays.", dialogue))])
+    _write_checks(film, {"p1": {"passed": True}})
+    assert book_film(FILM, allow_failed=True)[1] is True
+    data = _pdf(film)
+    assert len(PAGE_RE.findall(data)) == 2
+    assert b"/Subtype /Image" not in data
+    assert b"Narration stays." in data and b"Bob: Still here" in data
+    assert _manifest(film)["pages"][0]["picture"] == "films/001-walter-dad/book/pictures/p1.jpg"
+
+
+def test_empty_scenes_pdf_has_one_title_page(vault):
+    film = _film(vault)
+    _write_script(film, [])
+    assert book_film(FILM)[1] is True
+    data = _pdf(film)
+    assert len(PAGE_RE.findall(data)) == 1
+    assert b"Test Film" in data and b"A logline." in data
+
+
+def test_empty_dialogue_adds_no_dialogue_lines(vault):
+    film = _film(vault)
+    _write_script(film, [_scene(_panel("p1", "Narration", []))], title="Title", logline="Logline")
+    _write_picture(film, "p1")
+    _write_checks(film, {"p1": dict(PASSED)})
+    assert book_film(FILM)[1] is True
+    data = _pdf(film)
+    assert b"Narration" in data
+    assert b": " not in data
+
+
+def test_long_han_text_wraps_inside_the_page():
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+
+    pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
+    lines = _wrap("你" * 200, "STSong-Light", 11, 348)
+    assert len(lines) > 1
+    assert all(stringWidth(line, "STSong-Light", 11) <= 348 for line in lines)
+    assert "".join(lines) == "你" * 200

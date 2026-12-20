@@ -6,8 +6,10 @@ from pathlib import Path
 from typing import Any
 
 from reportlab.lib.pagesizes import A5
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
 from vdlc.report import Report
@@ -108,16 +110,98 @@ def _font_for(text: str, italic: bool = False) -> str:
     return "Helvetica-Oblique" if italic else "Helvetica"
 
 
+def _fit_size(image_width: float, image_height: float, max_width: float, max_height: float) -> tuple[float, float]:
+    scale = min(max_width / image_width, max_height / image_height)
+    return image_width * scale, image_height * scale
+
+
+def _split_word(word: str, font_name: str, font_size: float, max_width: float) -> list[str]:
+    chunks: list[str] = []
+    chunk = ""
+    for ch in word:
+        if chunk and stringWidth(chunk + ch, font_name, font_size) > max_width:
+            chunks.append(chunk)
+            chunk = ch
+        else:
+            chunk += ch
+    if chunk:
+        chunks.append(chunk)
+    return chunks
+
+
+def _wrap(text: str, font_name: str, font_size: float, max_width: float) -> list[str]:
+    if not text:
+        return [""]
+    lines: list[str] = []
+    for paragraph in text.split("\n"):
+        line = ""
+        for word in paragraph.split(" "):
+            candidate = f"{line} {word}" if line else word
+            if stringWidth(candidate, font_name, font_size) <= max_width:
+                line = candidate
+                continue
+            if line:
+                lines.append(line)
+            if stringWidth(word, font_name, font_size) <= max_width:
+                line = word
+            else:
+                pieces = _split_word(word, font_name, font_size, max_width)
+                lines.extend(pieces[:-1])
+                line = pieces[-1] if pieces else ""
+        lines.append(line)
+    return lines
+
+
+def _draw_text(
+    c: canvas.Canvas,
+    text: str,
+    x: float,
+    y: float,
+    font_size: float = 11,
+    italic: bool = False,
+    max_width: float = 348,
+    leading: float = 14,
+) -> float:
+    font_name = _font_for(text, italic)
+    c.setFont(font_name, font_size)
+    for line in _wrap(text, font_name, font_size, max_width):
+        c.drawString(x, y, line)
+        y -= leading
+    return y
+
+
 def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Path) -> bytes:
     pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=A5, pageCompression=0)
     width, height = A5
+    margin = 36
+    text_width = width - 2 * margin
     c.setFont(_font_for(title), 24)
-    c.drawString(36, height - 120, title)
-    c.setFont(_font_for(logline), 12)
-    c.drawString(36, height - 150, logline)
+    c.drawString(margin, height - 120, title)
+    _draw_text(c, logline, margin, height - 150, font_size=12, max_width=text_width, leading=15)
     c.showPage()
+    for page in manifest["pages"]:
+        picture_path = film_path / "book" / "pictures" / f"{page['panel']}.jpg"
+        y = height - margin
+        if picture_path.is_file():
+            img = ImageReader(str(picture_path))
+            iw, ih = img.getSize()
+            draw_w, draw_h = _fit_size(iw, ih, text_width, 300)
+            c.drawImage(img, (width - draw_w) / 2, y - draw_h, width=draw_w, height=draw_h,
+                        preserveAspectRatio=True, mask="auto")
+            y = y - draw_h - 18
+        y = _draw_text(c, page["narration"], margin, y, font_size=11, max_width=text_width, leading=14)
+        y -= 4
+        for item in page["dialogue"]:
+            speaker = item.get("speaker", "")
+            line = item.get("line", "")
+            gloss = item.get("gloss", "")
+            y = _draw_text(c, f"{speaker}: {line}", margin, y, font_size=11, max_width=text_width, leading=14)
+            if gloss:
+                y = _draw_text(c, gloss, margin + 12, y, font_size=10, italic=True,
+                               max_width=text_width - 12, leading=13)
+        c.showPage()
     c.save()
     return buffer.getvalue()
 

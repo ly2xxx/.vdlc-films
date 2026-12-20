@@ -14,6 +14,7 @@ from PIL import Image
 
 from vdlc.config import Config, load_config
 from vdlc.gemini import generate
+from vdlc.lint import BlockedTerm, blocklist, lint_prompt
 from vdlc.ollama import chat
 from vdlc.refs import RefsInputError, prop_forms, read_script, scene_style
 from vdlc.report import Report
@@ -22,6 +23,7 @@ from vdlc.vault import Card, Film, Scene, load_film
 PostJson = Callable[[str, dict[str, str], dict], dict]
 
 PANEL_KEYS = ("id", "narration", "dialogue", "shot", "characters", "props")
+MAX_IMAGES_DEFAULT = 40
 SCORE_KEYS = ("face", "prop", "style", "story")
 VISION_PROMPT = (
     "The first image is a picture-book panel. The other images are the reference sheets for its "
@@ -36,6 +38,25 @@ VISION_PROMPT = (
 
 class PicturesInputError(ValueError):
     pass
+
+
+def _max_images() -> int:
+    raw = os.environ.get("VDLC_MAX_IMAGES", str(MAX_IMAGES_DEFAULT))
+    try:
+        value = int(raw)
+    except ValueError:
+        value = -1
+    if value < 0:
+        raise PicturesInputError("VDLC_MAX_IMAGES must be a non-negative integer")
+    return value
+
+
+def _prompt_is_blocked(prompt: str, terms: list[str]) -> str | None:
+    try:
+        lint_prompt(prompt, terms)
+    except BlockedTerm as exc:
+        return exc.term
+    return None
 
 
 @dataclass(frozen=True)
@@ -58,7 +79,10 @@ def _read_panels(film: Film) -> list[tuple[str, dict]]:
     path = film.path / "book" / "script.json"
     if not path.is_file():
         raise PicturesInputError(f"missing {path}; run the script stage first")
-    script = read_script(film)
+    try:
+        script = read_script(film)
+    except (FileNotFoundError, OSError, json.JSONDecodeError, ValueError) as exc:
+        raise PicturesInputError(f"book/script.json: {exc}") from None
     scenes = script.get("scenes")
     if not isinstance(scenes, list):
         raise PicturesInputError("book/script.json: scenes must be a list")
@@ -259,9 +283,13 @@ def _score_picture(target: Path, sheet_paths: list[Path], cfg: Config, vision_po
 
 def _process_context(
     ctx: PanelContext,
+    *,
     cfg: Config,
     previous: Path | None,
     must_generate: bool,
+    terms: list[str],
+    image_calls: list[int],
+    max_images: int,
     image_post_json: PostJson | None,
     vision_post_json: PostJson | None,
 ) -> dict:
@@ -273,9 +301,25 @@ def _process_context(
     sheets = [*ctx.character_sheet_paths, *ctx.prop_sheet_paths]
     while attempts < 3:
         if need_generate:
-            raw = generate(prompt, _refs_for_context(ctx, previous), ctx.style_card.aspect, "1K",
-                           post_json=image_post_json)
-            _save_jpeg(raw, ctx.target)
+            term = _prompt_is_blocked(prompt, terms)
+            if term is not None:
+                return {"scores": last_scores, "issues": last_issues + [f"blocked term {term}"],
+                        "attempts": attempts, "passed": False, "blocked_term": term}
+            if image_calls[0] >= max_images:
+                return {"scores": last_scores,
+                        "issues": last_issues + [f"VDLC_MAX_IMAGES={max_images} reached"],
+                        "attempts": attempts, "passed": False}
+            image_calls[0] += 1
+            try:
+                raw = generate(prompt, _refs_for_context(ctx, previous), ctx.style_card.aspect, "1K",
+                               post_json=image_post_json)
+                _save_jpeg(raw, ctx.target)
+            except Exception as exc:  # noqa: BLE001 - a failed draw is a failed attempt
+                attempts += 1
+                last_scores, last_issues = {}, [str(exc)]
+                prompt = _prompt_with_issues(ctx.prompt, last_issues)
+                need_generate = True
+                continue
         attempts += 1
         try:
             result = _score_picture(ctx.target, sheets, cfg, vision_post_json)
@@ -306,13 +350,41 @@ def pictures_film(
     if not panels:
         _write_checks(film, checks)
         return report, True
+    max_images = _max_images()
     contexts = _build_contexts(film, panels)
+    terms = blocklist(film.root)
+    for prompt in [*(ctx.prompt for ctx in contexts), VISION_PROMPT]:
+        term = _prompt_is_blocked(prompt, terms)
+        if term is not None:
+            for ctx in contexts:
+                checks[ctx.panel_id] = {"scores": {}, "issues": [f"blocked term {term}"],
+                                        "attempts": 0, "passed": False}
+                report.add("fail", f"panel {ctx.panel_id}", f"blocked term {term}")
+            _write_checks(film, checks)
+            return report, False
     cfg = load_config()
+    image_calls = [0]
+    blocked_term: str | None = None
     previous_by_scene: dict[str, Path | None] = {}
     for ctx in contexts:
+        if blocked_term is not None:
+            checks[ctx.panel_id] = {"scores": {}, "issues": [f"not run: blocked term {blocked_term}"],
+                                    "attempts": 0, "passed": False}
+            report.add("fail", f"panel {ctx.panel_id}", f"not run: blocked term {blocked_term}")
+            continue
         previous = previous_by_scene.get(ctx.scene_id)
-        entry = _process_context(ctx, cfg, previous, force or panel == ctx.panel_id,
-                                 image_post_json, vision_post_json)
+        entry = _process_context(
+            ctx,
+            cfg=cfg,
+            previous=previous,
+            must_generate=force or panel == ctx.panel_id,
+            terms=terms,
+            image_calls=image_calls,
+            max_images=max_images,
+            image_post_json=image_post_json,
+            vision_post_json=vision_post_json,
+        )
+        blocked_term = entry.pop("blocked_term", None)
         checks[ctx.panel_id] = entry
         if entry["passed"]:
             report.add("ok", f"panel {ctx.panel_id}", f"attempts {entry['attempts']}")

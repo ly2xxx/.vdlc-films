@@ -134,3 +134,90 @@ def test_pictures_panel_unknown_exits_2(vault, monkeypatch):
     assert main(["pictures", FILM, "--panel", "missing"]) == 2
     assert gen.call_count == 0
     assert chat.call_count == 0
+
+
+def _set_sheet(vault, card_rel, key, card_id, color=(10, 20, 30)):
+    from vdlc.refs import set_ref_value
+
+    sheet = vault / "cards/refs" / f"{card_id}.jpg"
+    sheet.parent.mkdir(parents=True, exist_ok=True)
+    sheet.write_bytes(_jpeg(color, (300, 200)))
+    set_ref_value(vault / card_rel, key, f"cards/refs/{card_id}.jpg")
+    return sheet
+
+
+def _with_sheets(vault):
+    dad = _set_sheet(vault, "cards/characters/dad-v2.md", "face_refs", "dad-v2")
+    bag = _set_sheet(vault, "cards/props/bag-chevron.md", "refs", "bag-chevron", (200, 0, 0))
+    return dad, bag
+
+
+def test_image_prompt_contains_shot_cards_style_layer_negative_terms_and_aspect(vault, monkeypatch):
+    from vdlc.refs import prop_forms
+    from vdlc.vault import load_film
+
+    _with_sheets(vault)
+    film = load_film(FILM)
+    dad, bag, style = film.cards["dad-v2"], film.cards["bag-chevron"], film.cards["2p5d-ink"]
+    form = prop_forms(bag)[0]
+    row = next(line.strip() for line in bag.path.read_text(encoding="utf-8").splitlines()
+               if line.strip().startswith(f"| {form} |"))
+    scene = next(s for s in film.scenes if s.scene == "1")
+    _write_script(vault, ("1", [_panel("p1", "Dad sets the bag down", ["dad-v2"],
+                                       [{"id": "bag-chevron", "form": form}])]))
+    gen, _ = _fakes(monkeypatch)
+    pictures_film(FILM)
+    call = gen.calls[0]
+    for text in ("Dad sets the bag down", dad.prompt_text, row, style.prompt_text, scene.layer,
+                 style.aspect, ", ".join(style.negative_terms)):
+        assert text in call["prompt"]
+    assert call["aspect"] == style.aspect
+    assert call["size"] == "1K"
+
+
+def test_reference_images_include_sheets_and_previous_panel(vault, monkeypatch):
+    dad_sheet, bag_sheet = _with_sheets(vault)
+    _write_script(vault, ("1", [
+        _panel("p1"),
+        _panel("p2"),
+        _panel("p3", characters=["dad-v2"], props=[{"id": "bag-chevron", "form": "Computer bag"}]),
+    ]), ("2A", [_panel("q1")]))
+    gen, _ = _fakes(monkeypatch)
+    pictures_film(FILM)
+    refs = [[(path.resolve(), kind) for path, kind in call["refs"]] for call in gen.calls]
+    pictures = _pictures(vault).resolve()
+    dad_sheet, bag_sheet = dad_sheet.resolve(), bag_sheet.resolve()
+    assert refs[0] == []
+    assert refs[1] == [(pictures / "p1.jpg", "image")]
+    assert (dad_sheet, "character") in refs[2]
+    assert (bag_sheet, "object") in refs[2]
+    assert (pictures / "p2.jpg", "image") in refs[2]
+    assert refs[3] == []
+
+
+def test_missing_sheet_exits_2_without_model_calls(vault, monkeypatch):
+    card = vault / "cards/characters/dad-v2.md"
+    lines = card.read_text(encoding="utf-8").splitlines(keepends=True)
+    index = next(i for i, line in enumerate(lines) if line.startswith("face_refs:"))
+    lines[index] = "face_refs: []\n"
+    card.write_text("".join(lines), encoding="utf-8")
+    _write_script(vault, ("1", [_panel("p1", characters=["dad-v2"])]))
+    gen, chat = _fakes(monkeypatch)
+    assert main(["pictures", FILM]) == 2
+    assert gen.call_count == 0 and chat.call_count == 0
+    assert not _pictures(vault).exists()
+
+
+def test_unknown_card_or_style_exits_2_without_model_calls(vault, monkeypatch):
+    _write_script(vault, ("1", [_panel("p1", characters=["missing"])]))
+    gen, chat = _fakes(monkeypatch)
+    assert main(["pictures", FILM]) == 2
+    assert gen.call_count == 0 and chat.call_count == 0
+
+    scene = vault / FILM / "scenes/s1-dinner.md"
+    scene.write_text(scene.read_text(encoding="utf-8").replace("[[2p5d-ink]]", "[[missing-style]]", 1),
+                     encoding="utf-8")
+    _write_script(vault, ("1", [_panel("p1")]))
+    gen, chat = _fakes(monkeypatch)
+    assert main(["pictures", FILM]) == 2
+    assert gen.call_count == 0 and chat.call_count == 0

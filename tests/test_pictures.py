@@ -221,3 +221,72 @@ def test_unknown_card_or_style_exits_2_without_model_calls(vault, monkeypatch):
     gen, chat = _fakes(monkeypatch)
     assert main(["pictures", FILM]) == 2
     assert gen.call_count == 0 and chat.call_count == 0
+
+
+FAIL_FACE = {"face": 6, "prop": 8, "style": 8, "story": 8, "issues": ["face drift"]}
+
+
+def test_vision_pass_first_time_writes_checks_and_exit_0(vault, monkeypatch, capsys):
+    _write_script(vault, ("1", [_panel("p1")]))
+    reply = {"face": 8, "prop": 9, "style": 7, "story": 10, "issues": []}
+    gen, chat = _fakes(monkeypatch, chat=FakeChat(reply))
+    assert main(["pictures", FILM]) == 0
+    assert gen.call_count == 1
+    assert _checks(vault) == {"p1": {"scores": {"face": 8, "prop": 9, "style": 7, "story": 10},
+                                     "issues": [], "attempts": 1, "passed": True}}
+    assert "panel p1" in capsys.readouterr().out
+    assert chat.calls[0]["images"]
+
+
+def test_fail_then_pass_redraws_with_issues(vault, monkeypatch):
+    _write_script(vault, ("1", [_panel("p1")]))
+    gen, _ = _fakes(monkeypatch, chat=FakeChat(FAIL_FACE, PASS))
+    assert main(["pictures", FILM]) == 0
+    assert gen.call_count == 2
+    assert "face drift" not in gen.calls[0]["prompt"]
+    assert "face drift" in gen.calls[1]["prompt"]
+    entry = _checks(vault)["p1"]
+    assert entry["attempts"] == 2 and entry["passed"] is True
+
+
+def test_three_failures_exit_1(vault, monkeypatch, capsys):
+    _write_script(vault, ("1", [_panel("p1")]))
+    gen, _ = _fakes(monkeypatch, chat=FakeChat(FAIL_FACE))
+    assert main(["pictures", FILM]) == 1
+    assert gen.call_count == 3
+    entry = _checks(vault)["p1"]
+    assert entry["attempts"] == 3 and entry["passed"] is False
+    assert entry["issues"] == ["face drift"]
+    out = capsys.readouterr().out
+    assert "panel p1" in out and "face drift" in out
+
+
+def test_existing_picture_fails_then_redrawn(vault, monkeypatch):
+    _write_script(vault, ("1", [_panel("p1")]))
+    _pictures(vault).mkdir(parents=True)
+    target = _pictures(vault) / "p1.jpg"
+    target.write_bytes(_jpeg((0, 0, 0)))
+    before = target.read_bytes()
+    gen, chat = _fakes(monkeypatch, gen=FakeGenerate(_jpeg((250, 250, 250))), chat=FakeChat(FAIL_FACE, PASS))
+    assert main(["pictures", FILM]) == 0
+    assert gen.call_count == 1
+    assert chat.call_count == 2
+    assert _checks(vault)["p1"]["attempts"] == 2
+    assert target.read_bytes() != before
+
+
+def test_vision_post_json_is_passed_to_chat(vault, monkeypatch):
+    _write_script(vault, ("1", [_panel("p1")]))
+    _, chat = _fakes(monkeypatch)
+    sentinel = object()
+    pictures_film(FILM, vision_post_json=sentinel)
+    assert chat.calls[0]["post_json"] is sentinel
+
+
+def test_report_appends_to_github_step_summary(vault, monkeypatch, tmp_path):
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    _write_script(vault, ("1", [_panel("p1")]))
+    _fakes(monkeypatch)
+    assert main(["pictures", FILM]) == 0
+    assert "panel p1" in summary.read_text(encoding="utf-8")

@@ -1,5 +1,6 @@
 """Draw every script panel and check it against the reference sheets."""
 
+import base64
 import io
 import json
 import os
@@ -7,12 +8,13 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from PIL import Image
 
-from vdlc.config import load_config  # noqa: F401  (used from phase 3)
+from vdlc.config import Config, load_config
 from vdlc.gemini import generate
-from vdlc.ollama import chat  # noqa: F401  (used from phase 3)
+from vdlc.ollama import chat
 from vdlc.refs import RefsInputError, prop_forms, read_script, scene_style
 from vdlc.report import Report
 from vdlc.vault import Card, Film, Scene, load_film
@@ -20,6 +22,16 @@ from vdlc.vault import Card, Film, Scene, load_film
 PostJson = Callable[[str, dict[str, str], dict], dict]
 
 PANEL_KEYS = ("id", "narration", "dialogue", "shot", "characters", "props")
+SCORE_KEYS = ("face", "prop", "style", "story")
+VISION_PROMPT = (
+    "The first image is a picture-book panel. The other images are the reference sheets for its "
+    "characters and props. Score how well the panel matches them, each from 0 to 10: face (the "
+    "character's face, hair and build match the sheet), prop (each prop matches its sheet, emblem "
+    "included), style (the drawing style matches the sheets), story (the picture is clear and has no "
+    "text artefacts or extra limbs). Use 10 when the panel has no character or prop to compare. "
+    'Reply with JSON only: {"face": n, "prop": n, "style": n, "story": n, "issues": ["..."]}, '
+    "where issues lists each concrete thing to fix, or is empty."
+)
 
 
 class PicturesInputError(ValueError):
@@ -209,6 +221,75 @@ def _build_contexts(film: Film, panels: list[tuple[str, dict]]) -> list[PanelCon
     return contexts
 
 
+def _b64(path: Path) -> str:
+    return base64.b64encode(path.read_bytes()).decode("ascii")
+
+
+def _parse_scores(reply: Any) -> dict:
+    if not isinstance(reply, dict):
+        raise ValueError("vision reply is not a JSON object")
+    scores = {}
+    for key in SCORE_KEYS:
+        value = reply.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 10:
+            raise ValueError(f"vision reply field {key} must be a number from 0 to 10")
+        scores[key] = value
+    issues = reply.get("issues")
+    if not isinstance(issues, list) or not all(isinstance(issue, str) for issue in issues):
+        raise ValueError("vision reply field issues must be a list of strings")
+    return {"scores": scores, "issues": issues}
+
+
+def _scores_pass(scores: dict) -> bool:
+    return all(key in scores and scores[key] >= 7 for key in SCORE_KEYS)
+
+
+def _prompt_with_issues(base: str, issues: list[str]) -> str:
+    return base + "\n\nPrevious issues to fix:\n" + "\n".join(f"- {issue}" for issue in issues)
+
+
+def _score_picture(target: Path, sheet_paths: list[Path], cfg: Config, vision_post_json: PostJson | None) -> dict:
+    images = [_b64(target), *(_b64(path) for path in sheet_paths)]
+    if vision_post_json is None:
+        reply = chat(VISION_PROMPT, cfg.vision_model, images=images, as_json=True)
+    else:
+        reply = chat(VISION_PROMPT, cfg.vision_model, images=images, as_json=True, post_json=vision_post_json)
+    return _parse_scores(reply)
+
+
+def _process_context(
+    ctx: PanelContext,
+    cfg: Config,
+    previous: Path | None,
+    must_generate: bool,
+    image_post_json: PostJson | None,
+    vision_post_json: PostJson | None,
+) -> dict:
+    prompt = ctx.prompt
+    attempts = 0
+    last_scores: dict = {}
+    last_issues: list[str] = []
+    need_generate = must_generate or not ctx.target.exists()
+    sheets = [*ctx.character_sheet_paths, *ctx.prop_sheet_paths]
+    while attempts < 3:
+        if need_generate:
+            raw = generate(prompt, _refs_for_context(ctx, previous), ctx.style_card.aspect, "1K",
+                           post_json=image_post_json)
+            _save_jpeg(raw, ctx.target)
+        attempts += 1
+        try:
+            result = _score_picture(ctx.target, sheets, cfg, vision_post_json)
+        except Exception as exc:  # noqa: BLE001 - a bad vision reply is a failed attempt
+            last_scores, last_issues = {}, [str(exc)]
+        else:
+            last_scores, last_issues = result["scores"], result["issues"]
+        if _scores_pass(last_scores):
+            return {"scores": last_scores, "issues": last_issues, "attempts": attempts, "passed": True}
+        prompt = _prompt_with_issues(ctx.prompt, last_issues)
+        need_generate = True
+    return {"scores": last_scores, "issues": last_issues, "attempts": attempts, "passed": False}
+
+
 def pictures_film(
     film_path: str | Path,
     force: bool = False,
@@ -226,16 +307,18 @@ def pictures_film(
         _write_checks(film, checks)
         return report, True
     contexts = _build_contexts(film, panels)
+    cfg = load_config()
     previous_by_scene: dict[str, Path | None] = {}
     for ctx in contexts:
         previous = previous_by_scene.get(ctx.scene_id)
-        should_generate = force or panel == ctx.panel_id or not ctx.target.exists()
-        if should_generate:
-            raw = generate(ctx.prompt, _refs_for_context(ctx, previous), ctx.style_card.aspect, "1K",
-                           post_json=image_post_json)
-            _save_jpeg(raw, ctx.target)
-        checks[ctx.panel_id] = {"scores": {}, "issues": [], "attempts": 1, "passed": True}
-        report.add("ok", f"panel {ctx.panel_id}", "generated" if should_generate else "exists")
+        entry = _process_context(ctx, cfg, previous, force or panel == ctx.panel_id,
+                                 image_post_json, vision_post_json)
+        checks[ctx.panel_id] = entry
+        if entry["passed"]:
+            report.add("ok", f"panel {ctx.panel_id}", f"attempts {entry['attempts']}")
+        else:
+            reason = "; ".join(entry["issues"]) or "scores below 7"
+            report.add("fail", f"panel {ctx.panel_id}", f"attempts {entry['attempts']}: {reason}")
         previous_by_scene[ctx.scene_id] = ctx.target if ctx.target.exists() else None
     _write_checks(film, checks)
     return report, all(entry["passed"] for entry in checks.values())

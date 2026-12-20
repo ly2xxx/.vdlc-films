@@ -1,0 +1,424 @@
+{
+ "nodes": [
+  {
+   "id": "title",
+   "type": "text",
+   "x": 0,
+   "y": -420,
+   "width": 1000,
+   "height": 300,
+   "text": "# 001 walter-dad · story board\n\nDad goes back to his old company; nobody at home listens; on the commute he daydreams a longboard ride into the office, chased by security, until the lift opens on reality.\n\nStatus colours (plan): none = not started · yellow rendering · green passed · red failed · purple waiting for you.\nHandwriting guesses are marked `[guess: …]` in each card."
+  },
+  {
+   "id": "source",
+   "type": "file",
+   "file": "films/001-walter-dad/sources/notebook-spread.jpg",
+   "x": 1080,
+   "y": -520,
+   "width": 560,
+   "height": 420
+  },
+  {
+   "id": "g-s1",
+   "type": "group",
+   "label": "Scene 1 · Dinner (reality)",
+   "x": 0,
+   "y": 0,
+   "width": 440,
+   "height": 760
+  },
+  {
+   "id": "sk-s1",
+   "type": "file",
+   "file": "films/001-walter-dad/sketches/s1-dinner.jpg",
+   "x": 20,
+   "y": 40,
+   "width": 400,
+   "height": 244
+  },
+  {
+   "id": "sc-s1",
+   "type": "file",
+   "file": "films/001-walter-dad/scenes/s1-dinner.md",
+   "x": 20,
+   "y": 300,
+   "width": 400,
+   "height": 440
+  },
+  {
+   "id": "g-s2a",
+   "type": "group",
+   "label": "Scene 2A · Commute (reality)",
+   "x": 520,
+   "y": 0,
+   "width": 440,
+   "height": 760
+  },
+  {
+   "id": "sk-s2a",
+   "type": "file",
+   "file": "films/001-walter-dad/sketches/s2a-commute.jpg",
+   "x": 540,
+   "y": 40,
+   "width": 400,
+   "height": 164
+  },
+  {
+   "id": "sc-s2a",
+   "type": "file",
+   "file": "films/001-walter-dad/scenes/s2a-commute.md",
+   "x": 540,
+   "y": 300,
+   "width": 400,
+   "height": 440
+  },
+  {
+   "id": "g-s2b",
+   "type": "group",
+   "label": "Scene 2B · Longboard (daydream)",
+   "x": 1040,
+   "y": 0,
+   "width": 440,
+   "height": 760
+  },
+  {
+   "id": "sk-s2b",
+   "type": "file",
+   "file": "films/001-walter-dad/sketches/s2b-longboard.jpg",
+   "x": 1060,
+   "y": 40,
+   "width": 400,
+   "height": 187
+  },
+  {
+   "id": "sc-s2b",
+   "type": "file",
+   "file": "films/001-walter-dad/scenes/s2b-longboard.md",
+   "x": 1060,
+   "y": 300,
+   "width": 400,
+   "height": 440
+  },
+  {
+   "id": "g-s3",
+   "type": "group",
+   "label": "Scene 3 · Atrium chase (daydream)",
+   "x": 1560,
+   "y": 0,
+   "width": 440,
+   "height": 760
+  },
+  {
+   "id": "sk-s3",
+   "type": "file",
+   "file": "films/001-walter-dad/sketches/s3-atrium.jpg",
+   "x": 1580,
+   "y": 40,
+   "width": 400,
+   "height": 383
+  },
+  {
+   "id": "sc-s3",
+   "type": "file",
+   "file": "films/001-walter-dad/scenes/s3-atrium.md",
+   "x": 1580,
+   "y": 300,
+   "width": 400,
+   "height": 440
+  },
+  {
+   "id": "g-s4",
+   "type": "group",
+   "label": "Scene 4 · Snap back (reality)",
+   "x": 2080,
+   "y": 0,
+   "width": 440,
+   "height": 760
+  },
+  {
+   "id": "sk-s4",
+   "type": "file",
+   "file": "films/001-walter-dad/sketches/s4-elevator.jpg",
+   "x": 2100,
+   "y": 40,
+   "width": 400,
+   "height": 186
+  },
+  {
+   "id": "sc-s4",
+   "type": "file",
+   "file": "films/001-walter-dad/scenes/s4-elevator.md",
+   "x": 2100,
+   "y": 300,
+   "width": 400,
+   "height": 440
+  },
+  {
+   "id": "g-outro",
+   "type": "group",
+   "label": "Outro · 每个人都有一个梦想",
+   "x": 2600,
+   "y": 0,
+   "width": 440,
+   "height": 760
+  },
+  {
+   "id": "sk-outro",
+   "type": "file",
+   "file": "films/001-walter-dad/sketches/outro.jpg",
+   "x": 2620,
+   "y": 40,
+   "width": 400,
+   "height": 79
+  },
+  {
+   "id": "sc-outro",
+   "type": "file",
+   "file": "films/001-walter-dad/scenes/outro.md",
+   "x": 2620,
+   "y": 300,
+   "width": 400,
+   "height": 440
+  },
+  {
+   "id": "card-dad",
+   "type": "file",
+   "file": "cards/characters/dad-v2.md",
+   "x": 100,
+   "y": 1000,
+   "width": 520,
+   "height": 420
+  },
+  {
+   "id": "card-bag",
+   "type": "file",
+   "file": "cards/props/bag-chevron.md",
+   "x": 860,
+   "y": 1000,
+   "width": 520,
+   "height": 420
+  },
+  {
+   "id": "card-style",
+   "type": "file",
+   "file": "cards/styles/2p5d-ink.md",
+   "x": 1620,
+   "y": 1000,
+   "width": 520,
+   "height": 420
+  },
+  {
+   "id": "card-ip",
+   "type": "file",
+   "file": "cards/rules/ip-blocklist.md",
+   "x": 2380,
+   "y": 1000,
+   "width": 520,
+   "height": 420
+  }
+ ],
+ "edges": [
+  {
+   "id": "flow-s1-s2a",
+   "fromNode": "g-s1",
+   "fromSide": "right",
+   "toNode": "g-s2a",
+   "toSide": "left",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "flow-s2a-s2b",
+   "fromNode": "g-s2a",
+   "fromSide": "right",
+   "toNode": "g-s2b",
+   "toSide": "left",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "flow-s2b-s3",
+   "fromNode": "g-s2b",
+   "fromSide": "right",
+   "toNode": "g-s3",
+   "toSide": "left",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "flow-s3-s4",
+   "fromNode": "g-s3",
+   "fromSide": "right",
+   "toNode": "g-s4",
+   "toSide": "left",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "flow-s4-outro",
+   "fromNode": "g-s4",
+   "fromSide": "right",
+   "toNode": "g-outro",
+   "toSide": "left",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "s1-dad",
+   "fromNode": "sc-s1",
+   "fromSide": "bottom",
+   "toNode": "card-dad",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "character"
+  },
+  {
+   "id": "s1-bag",
+   "fromNode": "sc-s1",
+   "fromSide": "bottom",
+   "toNode": "card-bag",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "computer bag"
+  },
+  {
+   "id": "s1-style",
+   "fromNode": "sc-s1",
+   "fromSide": "bottom",
+   "toNode": "card-style",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "style"
+  },
+  {
+   "id": "s2a-dad",
+   "fromNode": "sc-s2a",
+   "fromSide": "bottom",
+   "toNode": "card-dad",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "character"
+  },
+  {
+   "id": "s2a-bag",
+   "fromNode": "sc-s2a",
+   "fromSide": "bottom",
+   "toNode": "card-bag",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "computer bag"
+  },
+  {
+   "id": "s2a-style",
+   "fromNode": "sc-s2a",
+   "fromSide": "bottom",
+   "toNode": "card-style",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "style"
+  },
+  {
+   "id": "s2b-dad",
+   "fromNode": "sc-s2b",
+   "fromSide": "bottom",
+   "toNode": "card-dad",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "character"
+  },
+  {
+   "id": "s2b-bag",
+   "fromNode": "sc-s2b",
+   "fromSide": "bottom",
+   "toNode": "card-bag",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "sports bag"
+  },
+  {
+   "id": "s2b-style",
+   "fromNode": "sc-s2b",
+   "fromSide": "bottom",
+   "toNode": "card-style",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "style"
+  },
+  {
+   "id": "s3-dad",
+   "fromNode": "sc-s3",
+   "fromSide": "bottom",
+   "toNode": "card-dad",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "character"
+  },
+  {
+   "id": "s3-bag",
+   "fromNode": "sc-s3",
+   "fromSide": "bottom",
+   "toNode": "card-bag",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "sports bag"
+  },
+  {
+   "id": "s3-style",
+   "fromNode": "sc-s3",
+   "fromSide": "bottom",
+   "toNode": "card-style",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "style"
+  },
+  {
+   "id": "s4-dad",
+   "fromNode": "sc-s4",
+   "fromSide": "bottom",
+   "toNode": "card-dad",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "character"
+  },
+  {
+   "id": "s4-bag",
+   "fromNode": "sc-s4",
+   "fromSide": "bottom",
+   "toNode": "card-bag",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "computer bag"
+  },
+  {
+   "id": "s4-style",
+   "fromNode": "sc-s4",
+   "fromSide": "bottom",
+   "toNode": "card-style",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "style"
+  },
+  {
+   "id": "outro-dad",
+   "fromNode": "sc-outro",
+   "fromSide": "bottom",
+   "toNode": "card-dad",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "character"
+  },
+  {
+   "id": "outro-style",
+   "fromNode": "sc-outro",
+   "fromSide": "bottom",
+   "toNode": "card-style",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "style"
+  },
+  {
+   "id": "style-ip",
+   "fromNode": "card-style",
+   "fromSide": "right",
+   "toNode": "card-ip",
+   "toSide": "left",
+   "toEnd": "arrow",
+   "label": "banned words"
+  }
+ ]
+}

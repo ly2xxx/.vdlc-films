@@ -316,3 +316,64 @@ def test_refs_film_blocked_term_writes_no_sheet_or_card_change(vault, monkeypatc
     assert "blocked term Ben Stiller" in report.markdown()
     assert not (vault / "cards/refs").exists()
     assert _card_bytes(vault) == before
+
+
+from vdlc.__main__ import main
+
+
+def _sketch_script(vault):
+    _write_script(vault, _script(("1", [_panel("1-p1", ["dad-v2"], ["bag-chevron"])])))
+
+
+def test_refs_sketch_auto_reports_warning_and_ok_rows_without_calls(vault, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("VDLC_IMAGE_BACKEND", raising=False)
+    _sketch_script(vault)
+    calls = _install(monkeypatch)
+    before = _card_bytes(vault)
+    report, clean = refs_film(FILM)
+    assert clean is True
+    assert calls == {"generate": 0, "chat": 0}
+    assert _card_bytes(vault) == before
+    assert not (vault / "cards/refs").exists()
+    first = report.rows[0]
+    assert (first.status, first.item, first.note) == (
+        "warn", "backend", "sketch draft: no GEMINI_API_KEY, no reference sheets")
+    rest = report.rows[1:]
+    assert [row.item for row in rest] == ["dad-v2", "bag-chevron"]
+    assert all(row.status == "ok" and row.note == "sketch draft: no sheet" for row in rest)
+
+
+def test_refs_sketch_explicit_warning(vault, monkeypatch):
+    monkeypatch.setenv("VDLC_IMAGE_BACKEND", "sketch")
+    _sketch_script(vault)
+    calls = _install(monkeypatch)
+    report, clean = refs_film(FILM)
+    assert clean is True
+    assert calls == {"generate": 0, "chat": 0}
+    assert report.rows[0].item == "backend"
+    assert report.rows[0].note == "sketch draft: VDLC_IMAGE_BACKEND=sketch"
+
+
+def test_refs_sketch_missing_script_exits_2(vault, capsys, monkeypatch):
+    monkeypatch.setenv("VDLC_IMAGE_BACKEND", "sketch")
+    (vault / FILM / "book/script.json").unlink(missing_ok=True)
+    assert main(["refs", FILM]) == 2
+    out = capsys.readouterr().out
+    assert "| fail |" in out and "input" in out and "script.json" in out
+
+
+def test_refs_bad_backend_main_exits_2(vault, capsys, monkeypatch):
+    monkeypatch.setenv("VDLC_IMAGE_BACKEND", "wat")
+    _sketch_script(vault)
+    assert main(["refs", FILM]) == 2
+    out = capsys.readouterr().out
+    assert "| fail |" in out and "input" in out and "VDLC_IMAGE_BACKEND" in out
+
+
+def test_refs_gemini_without_key_main_exits_2(vault, capsys, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("VDLC_IMAGE_BACKEND", "gemini")
+    _sketch_script(vault)
+    assert main(["refs", FILM]) == 2
+    assert "GEMINI_API_KEY" in capsys.readouterr().out

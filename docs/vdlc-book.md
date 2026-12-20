@@ -130,6 +130,14 @@ Read from the code and docs on 2026-12-20. Use these exactly.
   and the card's `face_refs`/`refs` holds `["cards/refs/<id>.jpg"]`, a path from
   the repo root (`film.root`). Tests patch `vdlc.refs.generate` and
   `vdlc.refs.chat`.
+- Piece 5 (PR 37): `vdlc/pictures.py`: `PicturesInputError`, `PANEL_KEYS`,
+  `SCORE_KEYS`, `VISION_PROMPT`, `PanelContext`,
+  `pictures_film(film_path, force=False, panel=None, image_post_json=None,
+  vision_post_json=None)`; CLI `pictures [--force] [--panel ID]`,
+  `PicturesInputError` → exit 2. Pictures are `book/pictures/<panel-id>.jpg`;
+  `book/checks.json` is `{panel-id: {scores: {face, prop, style, story},
+  issues: [str], attempts: int, passed: bool}}` (sorted keys, indent 2). Tests
+  patch `vdlc.pictures.generate` and `vdlc.pictures.chat`.
 - Known gaps (not to fix unless a piece says so): a generated scene links only
   the first character and prop of its page; `canvas --force` runs `check` on the
   existing `story.canvas`, not the generated one; in `refs`, an exception
@@ -266,6 +274,9 @@ the reference sheets.
   panel, scene, layer, picture, narration, dialogue, shot, check}]}` with
   repo-relative picture paths.
 - Fails when a panel has no picture or a failed check (unless `--allow-failed`).
+- Add `reportlab>=5.1.3` to `requirements.txt`. The layer of a page is its
+  scene's `layer` in `book/script.json`; `check` is that panel's entry in
+  `book/checks.json` (or `null` when absent, which counts as failed).
 - Tests: a two-panel fake book → PDF with 3 pages (pypdf not needed: count
   `/Type /Page` objects), manifest shape; missing picture → exit 1.
 

@@ -29,3 +29,14 @@ Added `SceneRecord`, `ensure_cards`, which lints and creates missing character a
 - `sdlc_stage.py verify --feature 002-vdlc-book-piece-2-canvas-from --phase 3` → passed (`python -m pytest tests/test_canvas.py -v`: 8 passed).
 
 Deviations: none.
+
+## Phase 4: Canvas command, skip/force and check integration
+
+Status: passed. Files: vdlc/canvas.py, vdlc/__main__.py, tests/test_canvas.py.
+
+Added `canvas_film` and the `canvas` subcommand. It skips an existing `story.canvas` with "exists", writes `story.generated.canvas` under `--force`, lints the vision prompt before any call, creates scenes, crops, cards and the canvas from each source photo, runs `check`, and exits 2 for missing sources or an empty scene reply.
+
+- First `--full` run: 1 failed (`test_canvas_force_writes_generated_canvas`). The test had replaced `sources/`, which left the original `story.canvas` pointing at a deleted source photo, so `check` correctly failed. The test now keeps the film's real source photo, as the plan's Definition of done describes.
+- `sdlc_stage.py verify --feature 002-vdlc-book-piece-2-canvas-from --phase 4 --full` → passed: whole suite 49 passed, and the Verify blocks of phases 1–4 all passed.
+
+Deviations: `main()` puts `check` and `canvas` under one `try/except (FileNotFoundError, CanvasInputError)` and builds the error report in three statements (`Report.add` returns `None`). `canvas_film` also adds an `ok` report row per source and per scene. Not covered by tests: a live call to `qwen3-vl:235b-cloud`, which needs `OLLAMA_API_KEY` and runs in piece 7's workflow.

@@ -1,6 +1,7 @@
 import io
 import json
 
+import pytest
 from PIL import Image
 
 import vdlc.pictures
@@ -290,3 +291,85 @@ def test_report_appends_to_github_step_summary(vault, monkeypatch, tmp_path):
     _fakes(monkeypatch)
     assert main(["pictures", FILM]) == 0
     assert "panel p1" in summary.read_text(encoding="utf-8")
+
+
+def test_generate_exception_is_failed_attempt_and_report_emitted(vault, monkeypatch, capsys):
+    _write_script(vault, ("1", [_panel("p1")]))
+    gen, chat = _fakes(monkeypatch, gen=FakeGenerate(error=ValueError("no image")))
+    assert main(["pictures", FILM]) == 1
+    assert chat.call_count == 0
+    assert gen.call_count == 3
+    entry = _checks(vault)["p1"]
+    assert entry["attempts"] == 3 and entry["scores"] == {} and entry["passed"] is False
+    assert any("no image" in issue for issue in entry["issues"])
+    assert "panel p1" in capsys.readouterr().out
+
+
+def test_chat_exception_is_failed_attempt(vault, monkeypatch):
+    _write_script(vault, ("1", [_panel("p1")]))
+    gen, _ = _fakes(monkeypatch, chat=FakeChat(error=ValueError("bad json")))
+    assert main(["pictures", FILM]) == 1
+    assert gen.call_count == 3
+    entry = _checks(vault)["p1"]
+    assert entry["scores"] == {} and entry["attempts"] == 3 and entry["passed"] is False
+    assert any("bad json" in issue for issue in entry["issues"])
+
+
+def test_max_images_stops_before_exceeding(vault, monkeypatch):
+    monkeypatch.setenv("VDLC_MAX_IMAGES", "1")
+    _write_script(vault, ("1", [_panel("p1"), _panel("p2")]))
+    gen, _ = _fakes(monkeypatch)
+    assert main(["pictures", FILM]) == 1
+    assert gen.call_count == 1
+    checks = _checks(vault)
+    assert checks["p1"]["passed"] is True
+    assert checks["p2"]["attempts"] == 0 and checks["p2"]["passed"] is False
+    assert any("VDLC_MAX_IMAGES=1" in issue for issue in checks["p2"]["issues"])
+
+
+@pytest.mark.parametrize("value", ["x", "-1"])
+def test_invalid_max_images_exits_2_without_model_calls(vault, monkeypatch, value):
+    monkeypatch.setenv("VDLC_MAX_IMAGES", value)
+    _write_script(vault, ("1", [_panel("p1")]))
+    gen, chat = _fakes(monkeypatch)
+    assert main(["pictures", FILM]) == 2
+    assert gen.call_count == 0 and chat.call_count == 0
+
+
+def test_blocked_term_exits_1_without_model_calls(vault, monkeypatch, capsys):
+    _write_script(vault, ("1", [_panel("p1", shot="Walter Mitty walks in")]))
+    gen, chat = _fakes(monkeypatch)
+    assert main(["pictures", FILM]) == 1
+    assert gen.call_count == 0 and chat.call_count == 0
+    assert _checks(vault)["p1"]["passed"] is False
+    assert "Walter Mitty" in capsys.readouterr().out
+
+
+def test_blocked_term_in_redraw_issues_stops_remaining_panels(vault, monkeypatch):
+    _write_script(vault, ("1", [_panel("p1"), _panel("p2")]))
+    reply = {"face": 2, "prop": 8, "style": 8, "story": 8, "issues": ["looks like Ben Stiller"]}
+    gen, chat = _fakes(monkeypatch, chat=FakeChat(reply))
+    assert main(["pictures", FILM]) == 1
+    assert gen.call_count == 1 and chat.call_count == 1
+    checks = _checks(vault)
+    assert checks["p1"]["passed"] is False
+    assert checks["p2"]["attempts"] == 0
+    assert "not run" in checks["p2"]["issues"][0]
+
+
+def test_missing_script_exits_2_without_model_calls(vault, monkeypatch):
+    (vault / FILM / "book/script.json").unlink(missing_ok=True)
+    gen, chat = _fakes(monkeypatch)
+    assert main(["pictures", FILM]) == 2
+    assert gen.call_count == 0 and chat.call_count == 0
+
+
+def test_no_panels_writes_empty_checks_and_exits_0(vault, monkeypatch, capsys):
+    path = vault / FILM / "book/script.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"title": "x", "logline": "y", "scenes": []}), encoding="utf-8")
+    gen, chat = _fakes(monkeypatch)
+    assert main(["pictures", FILM]) == 0
+    assert _checks(vault) == {}
+    assert gen.call_count == 0 and chat.call_count == 0
+    assert "panel" not in capsys.readouterr().out

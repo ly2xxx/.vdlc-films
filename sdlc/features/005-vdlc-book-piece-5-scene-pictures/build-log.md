@@ -38,3 +38,16 @@ Commands:
 Deviations:
 - `VISION_PROMPT` tells the model to score 10 for face or prop when the panel has no character or prop, so empty panels are not failed for nothing to compare.
 - A vision reply that cannot be parsed (or a `chat` exception) already counts as a failed attempt in this phase; phase 4 adds the same for `generate`.
+
+## Phase 4: limits, model failures, blocklist, and edge cases
+
+Status: passed. Files changed: vdlc/pictures.py, tests/test_pictures.py.
+
+The run now stops drawing before it would exceed `VDLC_MAX_IMAGES` (default 40; a bad value exits 2), treats a `generate` exception like a failed vision check, and lints every image prompt and the vision prompt against the IP blocklist before any model call. A redraw prompt that picks up a blocked term from the vision issues fails that panel and records the rest as not run; `book/checks.json` and the report are written in every case.
+
+Commands:
+- `python3 ../.github/actions/sdlc-stage/sdlc_stage.py verify --test-command 'python -m pytest -q' --feature 005-vdlc-book-piece-5-scene-pictures --phase 4 --full` → Result: PASSED (whole suite 149 passed; Verify blocks of phases 1-4 passed).
+
+Deviations:
+- Added `test_blocked_term_in_redraw_issues_stops_remaining_panels` for the dynamic blocklist branch the plan's Risks asked a reviewer to check by reading.
+- `_max_images` maps a non-integer value to the same error as a negative one, so both give one message.

@@ -60,7 +60,13 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "check":
-        report, clean = check_film(args.film)
+        try:
+            report, clean = check_film(args.film)
+        except FileNotFoundError as exc:
+            error = Report("VDLC")
+            error.add("fail", "input", str(exc))
+            error.emit()
+            return 2
         report.emit()
         return 0 if clean else 1
     return 2

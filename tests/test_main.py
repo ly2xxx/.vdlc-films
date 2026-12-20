@@ -110,3 +110,28 @@ def test_check_missing_film_argument_exits_2(vault):
     with pytest.raises(SystemExit) as exc:
         main(["check"])
     assert exc.value.code == 2
+
+
+def test_check_missing_film_exits_2(tmp_path, capsys):
+    assert main(["check", str(tmp_path / "films/missing")]) == 2
+    assert "not found" in capsys.readouterr().out
+
+
+@pytest.fixture(scope="session")
+def real_summary(tmp_path_factory):
+    import os
+
+    path = tmp_path_factory.mktemp("summary") / "summary.md"
+    path.write_bytes(b"")
+    old = os.environ.get("GITHUB_STEP_SUMMARY")
+    os.environ["GITHUB_STEP_SUMMARY"] = str(path)
+    yield path
+    if old is None:
+        os.environ.pop("GITHUB_STEP_SUMMARY", None)
+    else:
+        os.environ["GITHUB_STEP_SUMMARY"] = old
+
+
+def test_autouse_fixture_keeps_real_summary_empty(real_summary):
+    main(["check", "films/001-walter-dad"])
+    assert real_summary.read_bytes() == b""

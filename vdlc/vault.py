@@ -115,7 +115,10 @@ def _prop_prompt(body: str) -> str:
 
 
 def _negative_terms(section: str) -> list[str]:
-    return [line.strip()[2:].strip() for line in section.splitlines() if line.strip().startswith("- ")]
+    terms = [line.strip()[2:].strip() for line in section.splitlines() if line.strip().startswith("- ")]
+    quote = _first_quote(section)
+    terms.extend(part.strip() for part in quote.split(", ") if part.strip())
+    return terms
 
 
 def _str(value) -> str:
@@ -182,6 +185,8 @@ def _load_card(path: Path) -> Card | None:
 
 def load_film(path: str | Path) -> Film:
     film_dir = Path(path)
+    if not film_dir.is_dir() or not (film_dir / "scenes").is_dir():
+        raise FileNotFoundError(f"film folder or scenes/ not found: {film_dir}")
     root = film_dir.parents[1]
     scenes = [_load_scene(p) for p in sorted((film_dir / "scenes").glob("*.md"))]
     scenes.sort(key=lambda s: s.order)

@@ -165,3 +165,104 @@ def test_concurrency_groups_for_stage_jobs():
     jobs = jobs_by_name(load_workflow())
     for name in [*STAGES, *REVIEWS]:
         assert jobs[name][1]["concurrency"]["group"] == f"vdlc-{FILM_EXPR}"
+
+
+EXPECTED_NAMES = [
+    "resolve",
+    "1 · Canvas from the sketch",
+    "✋ Review canvas",
+    "2 · Ollama writes the script",
+    "✋ Review script",
+    "3 · Reference sheets",
+    "✋ Review sheets",
+    "4 · Scene pictures + consistency check",
+    "5 · Book PDF",
+    "6 · ✋ Open the pull request",
+]
+ALL_STAGES = {
+    **STAGES,
+    "4 · Scene pictures + consistency check": "pictures",
+    "5 · Book PDF": "book",
+}
+
+
+def test_exact_job_display_names():
+    data = load_workflow()
+    assert {job["name"] for job in data["jobs"].values()} == set(EXPECTED_NAMES)
+    assert len(data["jobs"]) == len(EXPECTED_NAMES)
+    assert [job["name"] for job in data["jobs"].values()] == EXPECTED_NAMES
+
+
+def test_full_needs_chain():
+    jobs = jobs_by_name(load_workflow())
+    assert "needs" not in jobs["resolve"][1]
+    for previous, current in zip(EXPECTED_NAMES, EXPECTED_NAMES[1:]):
+        needs = needs_of(jobs[current][1])
+        assert jobs[previous][0] in needs
+        assert "resolve" in needs
+
+
+def test_all_review_and_final_jobs_use_vdlc_review():
+    jobs = jobs_by_name(load_workflow())
+    gated = [name for name in EXPECTED_NAMES if "✋" in name]
+    assert len(gated) == 4
+    for name in gated:
+        assert jobs[name][1]["environment"] == "vdlc-review"
+    for name in ALL_STAGES:
+        assert "environment" not in jobs[name][1]
+
+
+def test_pictures_and_book_commands():
+    jobs = jobs_by_name(load_workflow())
+    for name, command in (("4 · Scene pictures + consistency check", "pictures"), ("5 · Book PDF", "book")):
+        runs = _runs(jobs[name][1])
+        install = next(i for i, run in enumerate(runs) if "pip install -r requirements.txt" in run)
+        call = next(i for i, run in enumerate(runs) if f'python -m vdlc {command} "films/{FILM_EXPR}"' in run)
+        assert install < call
+        assert FORCE_EXPR in runs[call]
+    assert "needs.resolve.outputs.start != 'book'" in jobs["4 · Scene pictures + consistency check"][1]["if"]
+    assert "needs.pictures.result == 'skipped'" in jobs["5 · Book PDF"][1]["if"]
+
+
+def test_picture_summary_thumbnails():
+    _, job = jobs_by_name(load_workflow())["4 · Scene pictures + consistency check"]
+    step = next(step for step in job["steps"] if "thumbnails" in step.get("name", ""))
+    for text in ("raw.githubusercontent.com", f"vdlc/{FILM_EXPR}", f"films/{FILM_EXPR}/book/pictures/",
+                 ".jpg", "GITHUB_STEP_SUMMARY"):
+        assert text in step["run"]
+
+
+def test_final_job_opens_pr_and_uploads_artifact():
+    _, job = jobs_by_name(load_workflow())["6 · ✋ Open the pull request"]
+    upload = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/upload-artifact"))
+    assert upload["with"]["name"] == "book-pdf"
+    assert upload["with"]["path"] == f"films/{FILM_EXPR}/book/book.pdf"
+    run = next(run for run in _runs(job) if "gh pr create" in run)
+    assert 'gh pr create --base main --head "vdlc/$FILM"' in run
+    assert '--title "VDLC Picture Book: $FILM"' in run
+    assert "needs.book.result == 'success'" in job["if"]
+
+
+def test_concurrency_groups():
+    for job_id, job in load_workflow()["jobs"].items():
+        if job_id == "resolve":
+            assert job["concurrency"]["group"].startswith("vdlc-")
+        else:
+            assert job["concurrency"]["group"] == f"vdlc-{FILM_EXPR}"
+        assert job["concurrency"]["cancel-in-progress"] is False
+
+
+def test_every_stage_calls_python_m_vdlc():
+    jobs = jobs_by_name(load_workflow())
+    assert sorted(ALL_STAGES.values()) == sorted(["canvas", "script", "refs", "pictures", "book"])
+    for name, command in ALL_STAGES.items():
+        runs = _runs(jobs[name][1])
+        assert any(f'python -m vdlc {command} "films/{FILM_EXPR}"' in run for run in runs)
+
+
+def test_existing_suite_unchanged():
+    requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+    for line in ("PyYAML>=6.0.5", "Pillow>=13.0.0", "reportlab>=5.1.3"):
+        assert line in requirements
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "sdlc.yml" not in text and "ly2xxx/.github" not in text

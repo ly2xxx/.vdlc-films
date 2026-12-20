@@ -29,3 +29,18 @@ Deviations:
 - The commit step adds `films/<film>` and all of `cards/`, not only `cards/refs`: the refs stage also writes the sheet path into the card's front matter, and the canvas stage can add new cards. Without that the next stage would not see the sheets.
 - The commit step runs with `if: !cancelled()`, so a stage that fails (exit 1) still pushes what it finished, such as passing pictures and `checks.json`, for the reviewer to see; the job still fails.
 - The gate jobs link to the film folder on the branch in their summary.
+
+## Phase 3: Pictures, book, PR, artifact, and final workflow checks
+
+Status: passed. Files changed: .github/workflows/vdlc-github-book.yml, tests/test_workflow.py.
+
+Added `4 · Scene pictures + consistency check` (with picture thumbnails from `raw.githubusercontent.com` on `vdlc/<film>` in the job summary), `5 · Book PDF`, and the gated `6 · ✋ Open the pull request`, which uploads `book.pdf` as the `book-pdf` artifact and opens a pull request from `vdlc/<film>` into `main`. Tests now pin all ten job names in order, the full `needs` chain, the gates, every `python -m vdlc` call, the thumbnails, the pull request step and concurrency.
+
+Commands:
+- `python3 ../.github/actions/sdlc-stage/sdlc_stage.py verify --test-command 'python -m pytest -q' --feature 007-vdlc-book-piece-7-stepped-workflow --phase 3 --full` → Result: PASSED (whole suite 197 passed; Verify blocks of phases 1-3 passed).
+- `actionlint 1.7.7 -shellcheck= .github/workflows/vdlc-github-book.yml` → no findings.
+
+Deviations:
+- The pull request step looks for an open pull request with `gh pr list --head vdlc/<film> --state open` instead of `gh pr view`, which also finds merged or closed ones and would stop a second book from opening a new pull request. Its body names the PDF, the artifact and `book.json`.
+- The thumbnail step runs with `if: !cancelled()`, so the summary shows the pictures that were drawn even when some panels failed.
+- `test_existing_suite_unchanged` checks that `requirements.txt` still lists the three dependencies and that the workflow does not call the sdlc workflows or `ly2xxx/.github`; the plan's "no frozen path in any target list" cannot be read from a test.

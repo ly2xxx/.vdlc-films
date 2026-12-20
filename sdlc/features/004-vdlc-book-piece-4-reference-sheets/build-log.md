@@ -32,3 +32,14 @@ Commands:
 
 Deviations:
 - The report note on a retried pass reads "generated after N redraw(s)" so a reviewer can see how often the vision check rejected a draw; the plan only said "generated".
+
+## Phase 4: CLI dispatch, summary and integration
+
+Status: passed. Files changed: vdlc/__main__.py, tests/test_refs_cli.py.
+
+Added the `refs` command (`python -m vdlc refs films/<film> [--force]`) that runs `refs_film` and appends its report to the job summary; `RefsInputError` now joins the bad-input errors that exit 2. New CLI tests cover the parser, a passing run (exit 0, sheet saved, summary written), a missing script (exit 2, nothing written) and a vision failure (exit 1, no sheet).
+
+Commands:
+- `python3 ../.github/actions/sdlc-stage/sdlc_stage.py verify --test-command 'python -m pytest -q' --feature 004-vdlc-book-piece-4-reference-sheets --phase 4 --full` → Result: PASSED (whole suite 126 passed; Verify blocks of phases 1-4 passed).
+
+Deviations: none.

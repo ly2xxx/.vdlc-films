@@ -9,3 +9,13 @@ Added the package marker, `load_config()` with the documented model/host/key def
 - `sdlc_stage.py verify --feature 001-vdlc-book-piece-1-vault-loader --phase 1` → passed (`python -m pytest tests/test_config.py tests/test_lint.py tests/test_report.py -v`: 8 passed).
 
 Deviations: none.
+
+## Phase 2: Vault loader and shared fixture
+
+Status: passed. Files: vdlc/vault.py, tests/conftest.py, tests/test_vault.py.
+
+Added `load_film()` with `Scene`, `Card` and `Film` dataclasses, front-matter and section parsing, compiled prompt text per card type, and `Film.resolve_link` plus the module wrapper. The `vault` fixture copies film 001 and `cards/` into `tmp_path` and changes into it.
+
+- `sdlc_stage.py verify --feature 001-vdlc-book-piece-1-vault-loader --phase 2` → passed (`python -m pytest tests/test_vault.py -v`: 7 passed).
+
+Deviations: none.

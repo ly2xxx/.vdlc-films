@@ -12,6 +12,7 @@ from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
+from vdlc.config import load_config, resolve_backend
 from vdlc.report import Report
 from vdlc.script import has_han
 
@@ -100,6 +101,25 @@ def _build_pages(script: dict[str, Any], checks: dict[str, Any], film_name: str)
     return pages
 
 
+def _check_backend(check: Any) -> str:
+    if isinstance(check, dict) and isinstance(check.get("backend"), str):
+        return check["backend"]
+    return "gemini"
+
+
+def _manifest_backend(script: dict[str, Any], checks: dict[str, Any]) -> str:
+    backends = [
+        _check_backend(checks.get(panel["id"]))
+        for scene in script["scenes"]
+        for panel in scene["panels"]
+    ]
+    if not backends or all(b == "gemini" for b in backends):
+        return "gemini"
+    if all(b == "sketch" for b in backends):
+        return "sketch"
+    return "mixed"
+
+
 def _check_ok(check: Any) -> bool:
     return isinstance(check, dict) and check.get("passed") is True
 
@@ -180,6 +200,9 @@ def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Pa
     c.setFont(_font_for(title), 24)
     c.drawString(margin, height - 120, title)
     _draw_text(c, logline, margin, height - 150, font_size=12, max_width=text_width, leading=15)
+    if manifest.get("backend", "gemini") != "gemini":
+        _draw_text(c, "Sketch draft: pictures are the notebook sketches", margin, height - 180, 11,
+                   max_width=text_width)
     c.showPage()
     for page in manifest["pages"]:
         picture_path = film_path / "book" / "pictures" / f"{page['panel']}.jpg"
@@ -208,6 +231,7 @@ def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Pa
 
 def book_film(film_path: str | Path, force: bool = False, allow_failed: bool = False) -> tuple[Report, bool]:
     film = Path(film_path)
+    resolve_backend(load_config())
     report = Report(f"VDLC book: {film_path}")
     pdf_path = film / "book" / "book.pdf"
     json_path = film / "book" / "book.json"
@@ -230,9 +254,12 @@ def book_film(film_path: str | Path, force: bool = False, allow_failed: bool = F
     if blocked and not allow_failed:
         return report, False
     manifest = {"film": film.name, "title": script["title"], "logline": script["logline"], "pages": pages}
+    manifest["backend"] = _manifest_backend(script, checks)
     pdf_bytes = _write_pdf(manifest["title"], manifest["logline"], manifest, film)
     film.joinpath("book").mkdir(parents=True, exist_ok=True)
     json_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     pdf_path.write_bytes(pdf_bytes)
     report.add("ok", "book", f"{len(pages)} panel pages")
+    if manifest["backend"] != "gemini":
+        report.add("warn", "backend", manifest["backend"])
     return report, True

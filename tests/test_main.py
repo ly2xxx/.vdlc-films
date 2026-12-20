@@ -4,6 +4,7 @@ import re
 import pytest
 
 from vdlc.__main__ import main
+from vdlc.config import ConfigError
 
 FILM = "films/001-walter-dad"
 ARGS = ["check", FILM]
@@ -135,3 +136,17 @@ def real_summary(tmp_path_factory):
 def test_autouse_fixture_keeps_real_summary_empty(real_summary):
     main(["check", "films/001-walter-dad"])
     assert real_summary.read_bytes() == b""
+
+
+def test_main_config_error_exits_2(vault, capsys, monkeypatch):
+    import vdlc.__main__ as main_module
+
+    def fail(*args, **kwargs):
+        raise ConfigError("VDLC_IMAGE_BACKEND=wat is invalid")
+
+    monkeypatch.setattr(main_module, "refs_film", fail)
+    assert main_module.main(["refs", FILM]) == 2
+    out = capsys.readouterr().out
+    assert "| fail |" in out
+    assert "input" in out
+    assert "VDLC_IMAGE_BACKEND=wat" in out

@@ -10,6 +10,12 @@ def _clear_github_step_summary(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def _default_gemini_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Start every test in Gemini mode; sketch-mode tests remove the key."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+
+
 @pytest.fixture
 def vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A temporary repository root holding copies of film 001 and cards/."""

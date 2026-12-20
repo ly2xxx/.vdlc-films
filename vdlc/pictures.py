@@ -12,7 +12,7 @@ from typing import Any
 
 from PIL import Image
 
-from vdlc.config import Config, load_config
+from vdlc.config import Config, load_config, resolve_backend
 from vdlc.gemini import generate
 from vdlc.lint import BlockedTerm, blocklist, lint_prompt
 from vdlc.ollama import chat
@@ -304,11 +304,11 @@ def _process_context(
             term = _prompt_is_blocked(prompt, terms)
             if term is not None:
                 return {"scores": last_scores, "issues": last_issues + [f"blocked term {term}"],
-                        "attempts": attempts, "passed": False, "blocked_term": term}
+                        "attempts": attempts, "passed": False, "backend": "gemini", "blocked_term": term}
             if image_calls[0] >= max_images:
                 return {"scores": last_scores,
                         "issues": last_issues + [f"VDLC_MAX_IMAGES={max_images} reached"],
-                        "attempts": attempts, "passed": False}
+                        "attempts": attempts, "passed": False, "backend": "gemini"}
             image_calls[0] += 1
             try:
                 raw = generate(prompt, _refs_for_context(ctx, previous), ctx.style_card.aspect, "1K",
@@ -328,10 +328,106 @@ def _process_context(
         else:
             last_scores, last_issues = result["scores"], result["issues"]
         if _scores_pass(last_scores):
-            return {"scores": last_scores, "issues": last_issues, "attempts": attempts, "passed": True}
+            return {"scores": last_scores, "issues": last_issues, "attempts": attempts, "passed": True, "backend": "gemini"}
         prompt = _prompt_with_issues(ctx.prompt, last_issues)
         need_generate = True
-    return {"scores": last_scores, "issues": last_issues, "attempts": attempts, "passed": False}
+    return {"scores": last_scores, "issues": last_issues, "attempts": attempts, "passed": False, "backend": "gemini"}
+
+
+def _read_checks(film: Film) -> dict[str, dict]:
+    path = film.path / "book" / "checks.json"
+    if not path.exists():
+        return {}
+    try:
+        checks = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise PicturesInputError(f"cannot read {path}: {exc}") from None
+    if not isinstance(checks, dict):
+        raise PicturesInputError(f"{path} must be a JSON object")
+    return checks
+
+
+def _sketch_note(cfg: Config) -> str:
+    if cfg.image_backend == "sketch":
+        return "sketch draft: VDLC_IMAGE_BACKEND=sketch"
+    return "sketch draft: no GEMINI_API_KEY, no reference sheets"
+
+
+def _scene_for(film: Film, scene_id: str) -> Scene | None:
+    for scene in film.scenes:
+        if scene.scene == scene_id:
+            return scene
+    return None
+
+
+def _sketch_source(film: Film, scene_id: str) -> Path | None:
+    scene = _scene_for(film, scene_id)
+    if scene is None or not scene.sketch:
+        return None
+    source = scene.path.parent / scene.sketch
+    if not source.is_file() or source.stat().st_size == 0:
+        return None
+    return source
+
+
+def _save_sketch_jpeg(source: Path, target: Path) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(source) as image:
+        rgb = image.convert("RGB")
+    rgb.thumbnail((1536, 1536), Image.Resampling.LANCZOS)
+    rgb.save(target, format="JPEG", quality=85)
+
+
+def _sketch_entry() -> dict:
+    return {"scores": {}, "issues": [], "attempts": 0, "passed": True, "backend": "sketch"}
+
+
+def _existing_entry() -> dict:
+    return {"scores": {}, "issues": [], "attempts": 0, "passed": True, "backend": "existing"}
+
+
+def _failed_sketch_entry(scene_id: str) -> dict:
+    return {"scores": {}, "issues": [f"no sketch for scene {scene_id}"], "attempts": 0,
+            "passed": False, "backend": "sketch"}
+
+
+def _pictures_sketch(
+    film: Film, cfg: Config, panels: list[tuple[str, dict]], force: bool, panel: str | None
+) -> tuple[Report, bool]:
+    report = Report(f"VDLC pictures: {film.path}")
+    report.add("warn", "backend", _sketch_note(cfg))
+    if panel is not None and not any(p["id"] == panel for _, p in panels):
+        raise PicturesInputError(f"unknown panel {panel}")
+    selected = [(scene_id, p) for scene_id, p in panels if panel is None or p["id"] == panel]
+    checks = _read_checks(film)
+    if not selected:
+        _write_checks(film, {})
+        return report, True
+    failed = False
+    for scene_id, panel_dict in selected:
+        panel_id = panel_dict["id"]
+        target = _panel_target(film, panel_id)
+        keep = target.exists() and not force and panel != panel_id
+        if keep:
+            if panel_id not in checks:
+                checks[panel_id] = _existing_entry()
+            report.add("exists", f"panel {panel_id}", "existing picture kept")
+            continue
+        source = _sketch_source(film, scene_id)
+        if source is None:
+            checks[panel_id] = _failed_sketch_entry(scene_id)
+            report.add("fail", f"panel {panel_id}", f"no sketch for scene {scene_id}")
+            failed = True
+            continue
+        _save_sketch_jpeg(source, target)
+        checks[panel_id] = _sketch_entry()
+        try:
+            rel = source.resolve().relative_to(Path(film.root).resolve()).as_posix()
+        except ValueError:
+            rel = source.as_posix()
+        report.add("ok", f"panel {panel_id}", f"sketch draft from {rel}")
+    _write_checks(film, checks)
+    return report, not failed
 
 
 def pictures_film(
@@ -343,6 +439,9 @@ def pictures_film(
 ) -> tuple[Report, bool]:
     report = Report(f"VDLC pictures: {film_path}")
     film = load_film(film_path)
+    backend_cfg = load_config()
+    if resolve_backend(backend_cfg) == "sketch":
+        return _pictures_sketch(film, backend_cfg, _read_panels(film), force, panel)
     panels = _read_panels(film)
     if panel is not None and panel not in {p["id"] for _, p in panels}:
         raise PicturesInputError(f"panel {panel} not in book/script.json")
@@ -358,7 +457,7 @@ def pictures_film(
         if term is not None:
             for ctx in contexts:
                 checks[ctx.panel_id] = {"scores": {}, "issues": [f"blocked term {term}"],
-                                        "attempts": 0, "passed": False}
+                                        "attempts": 0, "passed": False, "backend": "gemini"}
                 report.add("fail", f"panel {ctx.panel_id}", f"blocked term {term}")
             _write_checks(film, checks)
             return report, False
@@ -369,7 +468,7 @@ def pictures_film(
     for ctx in contexts:
         if blocked_term is not None:
             checks[ctx.panel_id] = {"scores": {}, "issues": [f"not run: blocked term {blocked_term}"],
-                                    "attempts": 0, "passed": False}
+                                    "attempts": 0, "passed": False, "backend": "gemini"}
             report.add("fail", f"panel {ctx.panel_id}", f"not run: blocked term {blocked_term}")
             continue
         previous = previous_by_scene.get(ctx.scene_id)

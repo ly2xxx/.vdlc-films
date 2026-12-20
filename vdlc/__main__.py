@@ -6,6 +6,7 @@ from pathlib import Path
 
 from vdlc.canvas import CanvasInputError, canvas_film
 from vdlc.lint import BlockedTerm, blocklist, lint_prompt
+from vdlc.pictures import PicturesInputError, pictures_film
 from vdlc.refs import RefsInputError, refs_film
 from vdlc.report import Report
 from vdlc.script import script_film
@@ -66,6 +67,10 @@ def build_parser() -> argparse.ArgumentParser:
     refs = commands.add_parser("refs", help="Draw reference sheets for characters and props used by the script.")
     refs.add_argument("film")
     refs.add_argument("--force", action="store_true")
+    pictures = commands.add_parser("pictures", help="Draw every script panel and check it against the sheets.")
+    pictures.add_argument("film")
+    pictures.add_argument("--force", action="store_true")
+    pictures.add_argument("--panel", dest="panel_id", default=None)
     return parser
 
 
@@ -80,9 +85,11 @@ def main(argv: list[str] | None = None) -> int:
             report, clean = script_film(args.film, force=args.force)
         elif args.command == "refs":
             report, clean = refs_film(args.film, force=args.force)
+        elif args.command == "pictures":
+            report, clean = pictures_film(args.film, force=args.force, panel=args.panel_id)
         else:
             return 2
-    except (FileNotFoundError, CanvasInputError, RefsInputError) as exc:
+    except (FileNotFoundError, CanvasInputError, RefsInputError, PicturesInputError) as exc:
         error = Report("VDLC")
         error.add("fail", "input", str(exc))
         error.emit()

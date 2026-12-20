@@ -1,35 +1,46 @@
-<!-- sdlc stage=spec model=deepseek-v4.1-flash:cloud from=intent.md,docs/vdlc-book.md#rules-for-every-piece,docs/vdlc-book.md#facts-the-plan-must-not-guess,docs/vdlc-book.md#done,docs/vdlc-book.md#piece-3@f2b7e59 -->
+<!-- sdlc stage=spec model=deepseek-v4.1-flash:cloud from=intent.md,docs/vdlc-book.md#rules-for-every-piece,docs/vdlc-book.md#facts-the-plan-must-not-guess,docs/vdlc-book.md#done,docs/vdlc-book.md#piece-3@61e6bb8 -->
 ## Summary
-Adds a `script` command to `python -m vdlc` that reads an existing film vault and writes `book/script.json` and `book/script.md` as a validated panel-by-panel story. Reviewers get readable Markdown, and later stages get a stable JSON contract that preserves authored dialogue and links character/prop card ids.
+
+Add a `script` subcommand that turns a film’s ordered scenes into `book/script.json` and `book/script.md` for human review and later stages. The stage calls `VDLC_TEXT_MODEL` once per scene, uses only the scene’s `## Action` and `## Dialogue` sections plus the logline, linked card prompt text, and previous scene panels, and validates panels, ids, card ids, limits, dialogue, narration, and prompt lint before writing.
 
 ## Behaviour
-1. Given a film with scene files, cards, and an existing film-level logline, and no `book/script.json` or `book/script.md`, when `python -m vdlc script films/<film>` runs with fake text-model replies, then both files are written under `films/<film>/book/` and the command exits 0.
-2. Given generated `script.json`, when it is parsed, then it has top-level `film`, `title`, `logline`, and `scenes`; `scenes` are ordered by scene `order`; each scene has `scene`, `title`, `layer`, and `panels`.
-3. Given generated `script.json`, when its panels are read, then each panel has `id`, `narration`, `dialogue`, `shot`, `characters`, and `props`; each dialogue item has `speaker`, `line`, and `gloss`; each prop item has `id` and `form`.
-4. Given generated `script.json`, when panel ids are checked, then every id matches `<scene>-p<n>` for its scene and is unique within the film.
-5. Given valid fake model replies, when `script` runs, then every scene has between 1 and 4 panels and the whole film has at most 20 panels.
-6. Given a fake reply that produces 0 panels for a scene, 5 panels for a scene, or more than 20 panels in total, when `script` runs, then it exits 1 and the report names the violated panel limit.
-7. Given a fake reply with an invalid panel id or a duplicate panel id, when `script` runs, then it exits 1 and the report names the invalid id.
-8. Given a fake reply with a character card id or prop card id that is not present in the film’s loaded cards, when `script` runs, then it exits 1 and the report names the unknown card id.
-9. Given a fake reply whose `shot` contains an `ip-blocklist` term, when `script` runs, then it exits 1 and the report names the blocked term.
-10. Given the assembled text-model prompt for a scene contains an `ip-blocklist` term, when `script` runs, then it exits 1, names the term, and sends no request for that scene.
-11. Given fake `post_json` and valid replies, when `script` runs, then exactly one `POST {OLLAMA_HOST}/api/chat` is made per scene with `model` equal to `VDLC_TEXT_MODEL`, `stream: false`, `format: "json"`, and prompt content containing the logline, the scene file text, its cards’ prompt text, and, for scenes after the first, the previous scene’s panels.
-12. Given a fake reply for the first scene, when its request body is inspected, then it contains no previous scene’s panels.
-13. Given a scene file with dialogue lines, when `script.json` is written, then each output dialogue `line` equals the corresponding scene-file line, Chinese lines remain in Chinese, `gloss` is a separate non-empty English gloss, and a fake reply that changes an authored line fails with exit 1.
-14. Given a fake reply with a narration of 41 words, when `script` runs, then it exits 1 and the report names the narration word limit; a narration of 40 words or fewer is accepted.
-15. Given valid `script.json` content, when `script.md` is written, then it contains exactly one Markdown heading for each scene and presents every panel’s narration, dialogue, and shot from `script.json`.
-16. Given both `book/script.json` and `book/script.md` already exist and `--force` is absent, when `script` runs, then it reports `exists`, exits 0, and makes no text-model calls.
-17. Given `--force` is passed and both outputs exist, when `script` runs, then both outputs are overwritten.
-18. Given the film folder or its `scenes/` directory is missing, when `script` runs, then it exits 2.
-19. Given the existing automated test suite, when `python -m pytest -q` runs, then all existing tests still pass and the new script tests run without network access, secrets, or manual steps.
+
+1. Given a loadable film and a fake `post_json` reply for every scene, when `python -m vdlc script films/<film>` runs, then it writes `films/<film>/book/script.json` and `films/<film>/book/script.md`, prints a Markdown report, and exits 0.
+2. Given both `book/script.json` and `book/script.md` already exist and `--force` is not passed, when the command runs, then it makes no model call, leaves both files unchanged, reports the stage with note `exists`, and exits 0.
+3. Given both output files exist and `--force` is passed, when the command runs, then it regenerates and overwrites both files and exits 0.
+4. Given `films/<film>` or its `scenes/` directory does not exist, when the command runs, then `load_film` raises `FileNotFoundError`, the command exits 2, and it writes no output files.
+5. Given a successful run, when `book/script.json` is loaded, then its top-level keys are exactly `film`, `title`, `logline`, and `scenes`, and `scenes` is an array.
+6. Given the film folder is `films/001-walter-dad`, when `book/script.json` is loaded, then its `film` value is `001-walter-dad`.
+7. Given `story.canvas` contains the assumed `title` node with a heading and a following non-empty logline paragraph, when outputs are written, then `script.json` and `script.md` contain the extracted film `title` and `logline`.
+8. Given `story.canvas` has no `title` node or no non-empty paragraph after its heading, when the command runs, then it reports a failure, writes neither output file, and exits 1.
+9. Given scene front matter has `order` values, when `book/script.json` is loaded, then `scenes` is sorted by ascending `order` and each scene object has exactly `scene`, `title`, `layer`, and `panels` copied from that scene file.
+10. Given a valid fake reply for a scene whose `scene` value is `2A`, when `book/script.json` is loaded, then each panel object has exactly `id`, `narration`, `dialogue`, `shot`, `characters`, and `props`, and its `id` is `2A-p1`, `2A-p2`, and so on in panel order.
+11. Given a fake reply with a panel id that is not `<scene>-p<n>`, when the command runs, then it reports a failure naming the id, writes neither output file, and exits 1.
+12. Given a fake reply for any scene with fewer than 1 or more than 4 panels, when the command runs, then it reports a failure, writes neither output file, and exits 1.
+13. Given fake replies whose accepted panels total 21 across the film, when the command runs, then it reports a failure, writes neither output file, and exits 1.
+14. Given a panel `characters` entry that is not a known `character` card id in `film.cards`, or a panel `props[*].id` that is not a known `prop` card id in `film.cards`, when the command runs, then it reports a failure naming the id, writes neither output file, and exits 1.
+15. Given a scene front matter `character`, `prop`, or `style` wiki link does not resolve to a card in `film.cards`, when the command runs, then it reports a failure naming the unresolved link, writes neither output file, and exits 1.
+16. Given a fake reply whose `shot` contains a blocklist term case-insensitively, when the command runs, then it reports a failure naming the term, writes neither output file, and exits 1.
+17. Given scene Action, Dialogue, or linked card prompt text that would enter a scene prompt and contains a blocklist term, when the command runs, then it fails prompt lint before any model call, names the term, writes neither output file, and exits 1.
+18. Given a fake reply whose panel `narration` has more than 40 whitespace-separated words, when the command runs, then it reports a failure, writes neither output file, and exits 1.
+19. Given a fake reply whose panel `narration` contains a Han character, when the command runs, then it reports a failure, writes neither output file, and exits 1.
+20. Given a scene’s `## Dialogue` bullets are L1..Ln, when a valid fake reply places them across the scene’s panels in order, then the concatenation of `dialogue[*].line` in panel order equals L1..Ln exactly once each, and each `gloss` is non-empty and contains no Han character.
+21. Given a fake reply that drops, duplicates, reorders, rewrites, or adds a dialogue line relative to the scene’s `## Dialogue` bullets, when the command runs, then it reports a failure, writes neither output file, and exits 1.
+22. Given a scene has no `## Dialogue` section or an empty one, when a valid fake reply contains no dialogue for that scene, then `book/script.json` has empty `dialogue` arrays and the command exits 0.
+23. Given a scene has `## Action` bullets A and `## Dialogue` bullets D and other body sections containing text X, when a fake `post_json` captures the scene prompt, then the prompt contains A and D and does not contain X.
+24. Given a scene with linked character, prop, and style cards, when a fake `post_json` captures the scene prompt, then the prompt contains the logline and the prompt text of those linked cards, using the `| Form |` table rows for the prop card.
+25. Given two scenes in order, when a fake `post_json` captures the second scene’s prompt, then that prompt contains the first scene’s panel ids, narration, and shot text.
+26. Given N scenes, when the command runs with a fake `post_json`, then it makes exactly one request per scene using `load_config().text_model` and a body with `format: "json"`.
+27. Given a fake `post_json` captures a scene prompt, when the prompt is inspected, then it instructs the model that each panel `shot` contains only framing, action, and setting and no character, prop, or style words.
+28. Given a successful run, when `book/script.json` is read as UTF-8 text, then Chinese dialogue characters appear literally as Chinese and not only as JSON `\u` escapes.
+29. Given a successful run with N scenes, when `book/script.md` is read, then it contains the film title, the logline, exactly N `##` scene headings in `script.json` order, and each panel id from `script.json` appears in a non-heading panel block under its scene heading.
+30. Given a film with an empty `scenes/` directory and an assumed existing title/logline, when the command runs, then it writes `book/script.json` with `scenes: []`, writes `book/script.md` with no scene headings, makes no model call, and exits 0.
+31. Given only one of `book/script.json` or `book/script.md` exists and `--force` is not passed, when the command runs, then it regenerates both files and exits 0.
+32. Given the repository before this change, when `python -m pytest -q` runs after the change, then all pre-existing tests and the new script tests pass.
 
 ## Interfaces
-**`vdlc/__main__.py`**
-- `build_parser()`: add the `script` subcommand; existing signature and return type unchanged.
-- `main(argv)`: dispatch `script` to the script stage, keep existing `FileNotFoundError` handling as exit 2, and map a failed script-stage result to exit 1.
 
-**New script stage module**
-- The approved documents name the command but not the module or entry function. This spec assumes `vdlc/script.py` with:
+- New file `vdlc/script.py`:
 ```python
 def script_film(
     film_path: str | Path,
@@ -37,53 +48,58 @@ def script_film(
     post_json: Callable[[str, dict[str, str], dict], dict] | None = None,
 ) -> tuple[Report, bool]
 ```
-- It uses the existing `vault.load_film(film_path) -> Film`, `config.load_config() -> Config`, `ollama.chat(prompt, model, images=(), as_json=True, post_json=...)`, `lint.blocklist(root)`, `lint.lint_prompt(text, terms)`, and `report.Report`.
-
-**`films/<film>/book/script.json`**
-- Exact JSON shape:
+  - Uses `load_film(film_path)`, `load_config().text_model`, `vdlc.ollama.chat(..., as_json=True, post_json=...)`, `blocklist`, `lint_prompt`, and `Report`.
+  - Imports `post_json` from `vdlc.ollama` at module scope so tests patch `vdlc.script.post_json`.
+  - Writes only `films/<film>/book/script.json` and `films/<film>/book/script.md`; creates the `book/` directory.
+  - Returns `(report, ok)`; `ok` is `False` for validation failure.
+- Changed file `vdlc/__main__.py`: `build_parser()` and `main(argv)` keep their existing signatures. `build_parser()` adds a `script` subcommand with the same `film` positional used by `canvas` and a `--force` flag. `main(argv)` dispatches `script` to `script_film`, maps `FileNotFoundError` to exit 2, validation failure to exit 1, and success to exit 0.
+- `films/<film>/book/script.json` shape:
 ```json
 {
-  "film": "string",
-  "title": "string",
-  "logline": "string",
+  "film": "<film path name>",
+  "title": "<film title>",
+  "logline": "<film logline>",
   "scenes": [
     {
-      "scene": "string",
-      "title": "string",
-      "layer": "reality|daydream|title-card",
+      "scene": "<scene>",
+      "title": "<scene title>",
+      "layer": "<reality|daydream|title-card>",
       "panels": [
         {
           "id": "<scene>-p<n>",
-          "narration": "string",
+          "narration": "<English, at most 40 words>",
           "dialogue": [
-            {"speaker": "string", "line": "string", "gloss": "string"}
+            {"speaker": "<speaker>", "line": "<line>", "gloss": "<English gloss>"}
           ],
-          "shot": "string",
-          "characters": ["card-id"],
-          "props": [{"id": "card-id", "form": "string"}]
+          "shot": "<framing, action and setting only>",
+          "characters": ["<character card id>"],
+          "props": [{"id": "<prop card id>", "form": "<form>"}]
         }
       ]
     }
   ]
 }
 ```
-
-**`films/<film>/book/script.md`**
-- Readable Markdown derived from `script.json`, with one heading per scene and panel-by-panel narration, dialogue, and shot text.
+- Per-scene `VDLC_TEXT_MODEL` reply shape: JSON object `{"panels": [...]}` whose panel objects use the same `id`, `narration`, `dialogue`, `shot`, `characters`, and `props` fields as `script.json`; scene metadata is copied from the scene file, not the reply.
+- `films/<film>/book/script.md`: derived from `script.json`; contains `# {title}`, the logline, exactly one `## {scene} · {title}` heading per scene in `script.json` order, and non-heading panel blocks containing each panel id, narration, shot, and dialogue.
 
 ## Out of scope
+
 - Generating pictures, rendering the book PDF, or producing final image prompts.
 - Writing character, prop, or style words into `shot`; those are added later from cards.
-- Editing scene files, card files, `story.canvas`, or other human-authored vault content.
+- Inventing, rewriting, dropping, reordering, or otherwise changing dialogue instead of using the scene file’s `## Dialogue` bullets.
+- Editing scene files, card files, `story.canvas`, or any other human-authored vault content.
 - Changing model configuration, network clients, image generation, video, audio, or other never-in-scope items.
-- Adding a separate language classifier or changing the existing blocklist terms.
+- Changing the public interfaces or existing behaviour of `vdlc/config.py`, `vdlc/ollama.py`, `vdlc/lint.py`, `vdlc/report.py`, `vdlc/vault.py`, or `vdlc/canvas.py`, except adding the `script` command dispatch.
+- Adding new dependencies.
 
 ## Open questions
-1. **Module and entry function name.** Not named in the approved documents; this spec assumes `vdlc/script.py` and `script_film(...)`, mirroring `canvas_film(...)`.
-2. **Per-scene model reply shape.** Not specified; this spec assumes each reply is `{"panels": [...]}` where every panel matches the `script.json` panel shape.
-3. **Film title and logline source.** The shown `Film` API does not expose a title or logline accessor; this spec assumes the existing film-level title and logline in `story.canvas` are used, without adding a new human-authored field.
-4. **Panel number start.** `<n>` has no stated start; this spec assumes consecutive 1-based integers per scene.
-5. **English narration detection.** No offline language detector is specified; this spec assumes the prompt requires English narration and automation enforces the 40-word limit, without adding a language classifier.
-6. **Markdown layout.** Beyond one heading per scene, the approved intent leaves the `script.md` layout unspecified; this spec assumes scene headings and panel blocks derived from `script.json`.
-7. **One existing output only.** The global “exists” rule does not say what happens when only `script.json` or only `script.md` exists; this spec assumes either existing target makes the stage skip unless `--force` is passed, and `--force` overwrites both.
-8. **Empty scenes or missing logline.** Not specified; this spec assumes a missing film folder or `scenes/` exits 2 via `load_film`, while a film with zero usable scenes or no film-level logline fails validation with exit 1.
+
+- The approved docs do not name the new module or public entry point. Assumed `vdlc/script.py` and `script_film(...)`, mirroring `vdlc/canvas.py` and `canvas_film(...)`.
+- The source of the film-level `title` and `logline` is not specified. Assumed the `story.canvas` node with `id: "title"`: `title` is the heading text after `# ` up to ` · story board`, and `logline` is the first non-empty paragraph after that heading. Missing title node or logline paragraph is treated as a validation failure.
+- The model reply shape is not specified. Assumed a per-scene JSON object `{"panels": [...]}` using the output panel fields including `id`; scene fields are copied from the scene file.
+- Dialogue bullet syntax and speaker source are not specified. Assumed each non-empty `- ` bullet under `## Dialogue` is one `line`; the model supplies `speaker` and `gloss`; validation requires `line` values to match the bullets exactly once in order.
+- How to prove “English” is not defined. Assumed validation rejects Han characters in narration and gloss; narration is also limited to 40 whitespace-separated words.
+- How to detect character/prop/style words in `shot` is not defined beyond prompt lint. Assumed the prompt instructs the model not to write them, and automated validation only rejects blocklist terms in `shot`.
+- The Markdown layout beyond one heading per scene is unspecified. Assumed the layout in Interfaces: film heading, logline, one `##` scene heading per scene, and non-heading panel blocks.
+- Behaviour for zero scenes, or when only one of the two output files exists, is not specified. Assumed zero scenes writes an empty `scenes` array with no model calls, and a half-present output pair is regenerated as a pair when `--force` is not passed.

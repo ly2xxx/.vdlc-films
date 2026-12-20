@@ -86,7 +86,24 @@ Read from the code and docs on 2026-12-20. Use these exactly.
 
 ## Done
 
-Nothing yet.
+- Piece 1 (PR 8): package `vdlc/` with `config.load_config() -> Config`
+  (`text_model`, `vision_model`, `image_model`, `ollama_host`,
+  `ollama_api_key`, `gemini_api_key`); `lint.blocklist(root)`,
+  `lint.lint_prompt(text, terms)`, `lint.BlockedTerm(term)` (`.term`);
+  `report.Report(title)` with `.add(status, item, note)` (status `ok`|`warn`|`fail`),
+  `.markdown()`, `.emit()`; `vault.load_film(path) -> Film` (`path`, `root`,
+  `scenes`, `cards`, `canvas`, `.resolve_link(link)`), `Scene` (front matter
+  fields plus `action`, `dialogue`, `ad_slots`, `prompt_text`, `body`, `path`),
+  `Card` (`type`, `id`, `face_refs`, `refs`, `aspect`, `negative_terms`,
+  `prompt_text`, `sections`, `path`); `ollama.chat(prompt, model, images=(),
+  as_json=True, post_json=...)` and `ollama.post_json`;
+  `__main__.build_parser()`, `main(argv)`, `check_film(film_path, root=None)
+  -> (Report, bool)`. Tests: `tests/conftest.py` fixture `vault` (chdir into a
+  `tmp_path` repo root), `tests/test_{config,lint,report,vault,main,ollama}.py`.
+- Known gaps from piece 1's review, fixed in piece 2: `check` on a missing
+  film folder exits 0; tests calling `main()` may append to a real
+  `GITHUB_STEP_SUMMARY`. `Card.negative_terms` reads `- ` bullets only, so the
+  style card's `> ` quoted negative terms give `[]`.
 
 ## Piece 1: Vault loader and check
 
@@ -129,6 +146,11 @@ sketch crops from `films/<film>/sources/*.jpg` when the film has no canvas.
   with that id exists; reuses `styles/2p5d-ink` and the blocklist.
 - Lays out the canvas exactly as Facts says, edges scene→scene and scene→cards,
   then runs `check` and fails if it fails.
+- Also fix piece 1's gaps: `load_film` raises `FileNotFoundError` when the
+  film folder or its `scenes/` is missing and `main` turns that into exit 2
+  with a message; an autouse fixture in `tests/conftest.py` clears
+  `GITHUB_STEP_SUMMARY`; `Card.negative_terms` also reads the first `> `
+  quote under `## Negative terms`, split on `, `.
 - Tests: a fake vision reply for a two-scene page produces valid canvas JSON
   with the right ids and positions, scene files that `load_film` reads, and
   crops of the right size; existing canvas → skip.

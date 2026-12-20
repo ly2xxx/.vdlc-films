@@ -4,7 +4,7 @@ Design: [`docs/vdlc-book.md`](../../docs/vdlc-book.md) · Base branch: `main` ·
 
 | Piece | Feature | Issue | Pull request | Status |
 | :-- | :-- | :-- | :-- | :-- |
-| 1: Vault loader and check | | | | planned |
+| 1: Vault loader and check | 001-vdlc-book-piece-1-vault-loader | #3 | #8 | merged |
 | 2: Canvas from a sketch photo | | | | planned |
 | 3: Script | | | | planned |
 | 4: Reference sheets | | | | planned |
@@ -17,9 +17,8 @@ pipeline's pull request is open), `merged`.
 
 ## Next
 
-Waiting for Yang to review and merge the design pull request; then start piece 1
-(needs the default branch switched to `main` and the `OLLAMA_API_KEY` secret).
+Start piece 2.
 
 ## Deviations and follow-ups
 
-None yet.
+- Piece 1: no plan deviations. Ollama review concerns carried into piece 2: missing film folder exits 0; tests may write to the real job summary; prop prompt reads every table row. Its PyYAML 6.0.5 concern was wrong (CI installed it).

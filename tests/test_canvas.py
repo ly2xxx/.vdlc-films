@@ -1,10 +1,12 @@
 import base64
 import json
 
+import pytest
 from PIL import Image
 
-from vdlc.canvas import SceneSpec, request_page, write_crop, write_scene
-from vdlc.vault import load_film
+from vdlc.canvas import SceneRecord, SceneSpec, build_canvas, ensure_cards, request_page, write_crop, write_scene
+from vdlc.lint import BlockedTerm, blocklist
+from vdlc.vault import _read_front_matter, load_film
 
 
 def _film(tmp_path):
@@ -100,3 +102,74 @@ def test_write_crop_omits_missing_or_small_bbox(tmp_path):
     assert write_crop(source, small, [0.1, 0.1, 0.2, 0.2]) is False
     assert not missing.exists()
     assert not small.exists()
+
+
+def _node(canvas, node_id):
+    return next(n for n in canvas["nodes"] if n["id"] == node_id)
+
+
+def _box(node):
+    return node["x"], node["y"], node["width"], node["height"]
+
+
+def test_build_canvas_two_scene_layout(vault):
+    film = load_film("films/001-walter-dad")
+    records = [
+        SceneRecord("2A", "Commute", "reality", film.path / "scenes/2a-commute.md",
+                    film.path / "sketches/2a-commute.jpg", "dad-v2", "bag-chevron"),
+        SceneRecord("2B", "Longboard", "daydream", film.path / "scenes/2b-longboard.md",
+                    None, "dad-v2", "bag-chevron"),
+    ]
+    paths = {k: film.cards[k].path for k in ("dad-v2", "bag-chevron", "2p5d-ink", "ip-blocklist")}
+    canvas = json.loads(json.dumps(build_canvas(film, records, paths)))
+    assert _box(_node(canvas, "g-2a")) == (0, 0, 440, 760)
+    assert _box(_node(canvas, "g-2b")) == (520, 0, 440, 760)
+    _node(canvas, "sc-2a")
+    _node(canvas, "sc-2b")
+    assert _box(_node(canvas, "card-dad")) == (100, 1000, 520, 420)
+    assert _node(canvas, "card-bag")["x"] == 860
+    assert _node(canvas, "card-style")["x"] == 1620
+    assert _node(canvas, "card-ip")["x"] == 2380
+    flow = next(e for e in canvas["edges"] if e["id"] == "flow-2a-2b")
+    assert (flow["fromNode"], flow["fromSide"], flow["toNode"], flow["toSide"]) == ("g-2a", "right", "g-2b", "left")
+    edge_ids = {e["id"] for e in canvas["edges"]}
+    assert {"2a-dad", "2a-bag", "2a-style", "2b-dad", "2b-bag", "2b-style"} <= edge_ids
+
+
+def test_build_canvas_omits_sketch_node_for_missing_bbox(vault):
+    film = load_film("films/001-walter-dad")
+    records = [SceneRecord("1", "Dinner", "reality", film.path / "scenes/1-dinner.md", None, None, None)]
+    paths = {k: film.cards[k].path for k in ("2p5d-ink", "ip-blocklist")}
+    ids = [n["id"] for n in build_canvas(film, records, paths)["nodes"]]
+    assert not any(i.startswith("sk-") for i in ids)
+
+
+def test_ensure_cards_creates_and_reuses(vault):
+    film = load_film("films/001-walter-dad")
+    dad = film.cards["dad-v2"].path.read_bytes()
+    style = (vault / "cards/styles/2p5d-ink.md").read_bytes()
+    rules = (vault / "cards/rules/ip-blocklist.md").read_bytes()
+    paths = ensure_cards(
+        film,
+        [{"id": "newchar", "name": "New", "look": "a new look"}, {"id": "dad-v2", "name": "Dad", "look": "changed"}],
+        [{"id": "newprop", "forms": ["box"]}],
+        blocklist(film.root),
+    )
+    meta, _ = _read_front_matter(vault / "cards/characters/newchar.md")
+    assert (meta["type"], meta["id"], meta["face_refs"]) == ("character", "newchar", [])
+    meta, _ = _read_front_matter(vault / "cards/props/newprop.md")
+    assert (meta["type"], meta["id"], meta["refs"]) == ("prop", "newprop", [])
+    assert film.cards["dad-v2"].path.read_bytes() == dad
+    assert (vault / "cards/styles/2p5d-ink.md").read_bytes() == style
+    assert (vault / "cards/rules/ip-blocklist.md").read_bytes() == rules
+    assert paths["dad-v2"] == film.cards["dad-v2"].path
+    assert paths["2p5d-ink"] == film.cards["2p5d-ink"].path
+    assert paths["ip-blocklist"] == film.cards["ip-blocklist"].path
+
+
+def test_ensure_cards_lints_created_prompt(vault):
+    film = load_film("films/001-walter-dad")
+    with pytest.raises(BlockedTerm) as exc:
+        ensure_cards(film, [{"id": "bad", "name": "Bad", "look": "Walter Mitty"}], [], blocklist(film.root))
+    assert exc.value.term == "Walter Mitty"
+    assert not (vault / "cards/characters/bad.md").exists()

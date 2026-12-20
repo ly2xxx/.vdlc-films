@@ -11,7 +11,7 @@ import yaml
 from PIL import Image
 
 from vdlc.config import load_config
-from vdlc.lint import BlockedTerm
+from vdlc.lint import BlockedTerm, lint_prompt
 from vdlc.ollama import chat
 from vdlc.ollama import post_json
 from vdlc.vault import Film
@@ -195,3 +195,133 @@ def write_scene(
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines), encoding="utf-8")
     return path, True
+
+
+@dataclass(frozen=True)
+class SceneRecord:
+    scene: str
+    title: str
+    layer: str
+    path: Path
+    sketch: Path | None
+    character_id: str | None
+    prop_id: str | None
+
+
+KNOWN_CARD_NODES: dict[str, tuple[str, int]] = {
+    "dad-v2": ("card-dad", 100),
+    "bag-chevron": ("card-bag", 860),
+    "2p5d-ink": ("card-style", 1620),
+    "ip-blocklist": ("card-ip", 2380),
+}
+
+
+def _forms_text(forms) -> str:
+    if isinstance(forms, list):
+        text = "; ".join(str(item) for item in forms)
+    elif isinstance(forms, dict):
+        text = "; ".join(f"{key}: {value}" for key, value in forms.items())
+    else:
+        text = str(forms or "")
+    return text.replace("|", "/").replace("\r\n", " ").replace("\n", " ")
+
+
+def _character_card_text(card_id: str, look: str) -> str:
+    return (
+        f"---\ntype: character\nid: {card_id}\nface_refs: []\n---\n\n"
+        f"# {card_id}\n\n## Prompt text (compiled into every shot)\n\n> {look}\n"
+    )
+
+
+def _prop_card_text(card_id: str, forms_text: str) -> str:
+    return (
+        f"---\ntype: prop\nid: {card_id}\nrefs: []\n---\n\n"
+        f"# {card_id}\n\n| Form | Where | Description |\n|---|---|---|\n| {forms_text} |  |  |\n"
+    )
+
+
+def ensure_cards(film: Film, characters: list[dict], props: list[dict], terms: list[str]) -> dict[str, Path]:
+    paths = {card_id: card.path for card_id, card in film.cards.items()}
+    for item in characters:
+        card_id = str(item.get("id") or "") if isinstance(item, dict) else ""
+        if not card_id or card_id in paths:
+            continue
+        look = str(item.get("look") or "")
+        lint_prompt(look, terms)
+        path = film.root / "cards/characters" / f"{card_id}.md"
+        if path.exists():
+            raise CanvasInputError(f"card path exists without id: {path}")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(_character_card_text(card_id, look), encoding="utf-8")
+        paths[card_id] = path
+    for item in props:
+        card_id = str(item.get("id") or "") if isinstance(item, dict) else ""
+        if not card_id or card_id in paths:
+            continue
+        forms_text = _forms_text(item.get("forms"))
+        lint_prompt(forms_text, terms)
+        path = film.root / "cards/props" / f"{card_id}.md"
+        if path.exists():
+            raise CanvasInputError(f"card path exists without id: {path}")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(_prop_card_text(card_id, forms_text), encoding="utf-8")
+        paths[card_id] = path
+    for required in ("2p5d-ink", "ip-blocklist"):
+        if required not in paths:
+            raise CanvasInputError(f"required card missing: {required}")
+    return paths
+
+
+def build_canvas(film: Film, records: list[SceneRecord], card_paths: dict[str, Path]) -> dict:
+    nodes: list[dict] = []
+    edges: list[dict] = []
+    film_rel = film.path.relative_to(film.root).as_posix()
+    keys = [scene_key(record.scene) for record in records]
+    for i, (record, key) in enumerate(zip(records, keys)):
+        group_x = 520 * i
+        nodes.append({"id": f"g-{key}", "type": "group",
+                      "label": f"Scene {record.scene} · {record.title} ({record.layer})",
+                      "x": group_x, "y": 0, "width": 440, "height": 760})
+        nodes.append({"id": f"sc-{key}", "type": "file", "file": f"{film_rel}/scenes/{record.path.name}",
+                      "x": group_x + 20, "y": 300, "width": 400, "height": 440})
+        if record.sketch is not None:
+            nodes.append({"id": f"sk-{key}", "type": "file",
+                          "file": record.sketch.relative_to(film.root).as_posix(),
+                          "x": group_x + 20, "y": 40, "width": 400, "height": 220})
+    ordered: list[str] = []
+    for record in records:
+        for card_id in (record.character_id, record.prop_id):
+            if card_id and card_id not in ordered:
+                ordered.append(card_id)
+    for card_id in ("2p5d-ink", "ip-blocklist"):
+        if card_id not in ordered:
+            ordered.append(card_id)
+    node_ids: dict[str, str] = {}
+    new_index = 0
+    for card_id in ordered:
+        if card_id not in card_paths:
+            continue
+        if card_id in KNOWN_CARD_NODES:
+            node_id, x = KNOWN_CARD_NODES[card_id]
+        else:
+            node_id, x = f"card-{card_id}", 100 + 760 * (4 + new_index)
+            new_index += 1
+        node_ids[card_id] = node_id
+        nodes.append({"id": node_id, "type": "file",
+                      "file": card_paths[card_id].relative_to(film.root).as_posix(),
+                      "x": x, "y": 1000, "width": 520, "height": 420})
+    for prev_key, next_key in zip(keys, keys[1:]):
+        edges.append({"id": f"flow-{prev_key}-{next_key}", "fromNode": f"g-{prev_key}", "fromSide": "right",
+                      "toNode": f"g-{next_key}", "toSide": "left", "toEnd": "arrow"})
+    for record, key in zip(records, keys):
+        for card_id, label in ((record.character_id, "character"), (record.prop_id, "prop"), ("2p5d-ink", "style")):
+            if not card_id or card_id not in node_ids:
+                continue
+            node_id = node_ids[card_id]
+            edges.append({"id": f"{key}-{node_id.removeprefix('card-')}", "fromNode": f"sc-{key}",
+                          "fromSide": "bottom", "toNode": node_id, "toSide": "top", "toEnd": "arrow",
+                          "label": label})
+    if "card-style" in node_ids.values() and "card-ip" in node_ids.values():
+        edges.append({"id": "style-ip", "fromNode": "card-style", "fromSide": "right", "toNode": "card-ip",
+                      "toSide": "left", "toEnd": "arrow", "label": "banned words"})
+    return {"nodes": nodes, "edges": edges}

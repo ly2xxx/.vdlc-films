@@ -1,14 +1,17 @@
 import dataclasses
 import json
+import re
 
 import pytest
 
+from vdlc.config import load_config
 from vdlc.lint import BlockedTerm, blocklist
 from vdlc.script import (
     ScriptValidationError,
     dialogue_lines,
     extract_title_logline,
     scene_prompt,
+    script_film,
     validate_panels,
     validate_static_prompts,
 )
@@ -170,3 +173,270 @@ def test_validate_panels_accepts_empty_dialogue(vault):
     scene = _scene(film, dialogue="")
     panels = [_panel(scene, 1)]
     assert validate_panels(scene, {"panels": panels}, film, blocklist(film.root)) == panels
+
+
+# ---- script_film -------------------------------------------------------------
+
+
+def _wiki_id(link):
+    match = re.search(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]", link)
+    return match.group(1).strip() if match else link.strip()
+
+
+def _reply_for(scene, panel_count=1, spread=False):
+    lines = dialogue_lines(scene.dialogue)
+    panels = []
+    for i in range(1, panel_count + 1):
+        panels.append({
+            "id": f"{scene.scene}-p{i}",
+            "narration": f"Scene {scene.scene} panel {i}.",
+            "dialogue": [],
+            "shot": f"Shot {scene.scene} {i}.",
+            "characters": [_wiki_id(scene.character)] if i == 1 and scene.character else [],
+            "props": [{"id": _wiki_id(scene.prop), "form": "carried"}] if i == 1 and scene.prop else [],
+        })
+    if spread:
+        for i, line in enumerate(lines):
+            panels[min(i, panel_count - 1)]["dialogue"].append({"speaker": "Dad", "line": line, "gloss": "English gloss."})
+    else:
+        panels[0]["dialogue"] = [{"speaker": "Dad", "line": line, "gloss": "English gloss."} for line in lines]
+    return {"panels": panels}
+
+
+def _fake_post(replies, calls):
+    queue = list(replies)
+
+    def fake(url, headers, body):
+        assert body["format"] == "json"
+        calls.append((url, headers, body))
+        return {"message": {"content": json.dumps(queue.pop(0), ensure_ascii=False)}}
+
+    return fake
+
+
+def _raising_post(url, headers, body):
+    raise AssertionError("model must not be called")
+
+
+def _set_section(path, heading, text):
+    content = path.read_text(encoding="utf-8")
+    pattern = re.compile(rf"(^## {re.escape(heading)}\n)(.*?)(?=^## |\Z)", re.S | re.M)
+    new, count = pattern.subn(lambda m: m.group(1) + "\n" + text + "\n\n", content, count=1)
+    assert count == 1
+    path.write_text(new, encoding="utf-8")
+
+
+def _outputs(vault):
+    return vault / FILM / "book/script.json", vault / FILM / "book/script.md"
+
+
+def _first_scene_path(vault):
+    return load_film(FILM).scenes[0].path
+
+
+def test_script_film_writes_valid_outputs_from_fake_replies(vault):
+    first = _first_scene_path(vault)
+    _set_section(first, "Dialogue", "- 你好\n- 再见")
+    first.write_text(first.read_text(encoding="utf-8") + "\n## Other\nOTHER_TEXT\n", encoding="utf-8")
+    film = load_film(FILM)
+    replies = [_reply_for(film.scenes[0], 2, spread=True)] + [_reply_for(s) for s in film.scenes[1:]]
+    calls = []
+    report, ok = script_film(FILM, post_json=_fake_post(replies, calls))
+    assert ok is True, report.markdown()
+    assert len(calls) == len(film.scenes)
+    for url, _headers, body in calls:
+        assert url.endswith("/api/chat")
+        assert body["format"] == "json"
+        assert body["model"] == load_config().text_model
+    json_path, md_path = _outputs(vault)
+    text = json_path.read_text(encoding="utf-8")
+    data = json.loads(text)
+    title, logline = extract_title_logline(film.canvas)
+    assert set(data) == {"film", "title", "logline", "scenes"}
+    assert (data["film"], data["title"], data["logline"]) == ("001-walter-dad", title, logline)
+    assert [s["scene"] for s in data["scenes"]] == [s.scene for s in film.scenes]
+    total = 0
+    for scene in data["scenes"]:
+        assert set(scene) == {"scene", "title", "layer", "panels"}
+        assert 1 <= len(scene["panels"]) <= 4
+        for n, panel in enumerate(scene["panels"], start=1):
+            assert set(panel) == {"id", "narration", "dialogue", "shot", "characters", "props"}
+            assert panel["id"] == f"{scene['scene']}-p{n}"
+            total += 1
+    assert total <= 20
+    assert [d["line"] for p in data["scenes"][0]["panels"] for d in p["dialogue"]] == ["你好", "再见"]
+    assert "你好" in text
+    first_prompt = calls[0][2]["messages"][0]["content"]
+    assert film.scenes[0].action in first_prompt
+    assert "Dialogue" in first_prompt
+    assert logline in first_prompt
+    assert film.cards["dad-v2"].prompt_text in first_prompt
+    assert "Each panel shot must describe only framing, action, and setting." in first_prompt
+    assert "OTHER_TEXT" not in first_prompt
+    second_prompt = calls[1][2]["messages"][0]["content"]
+    for key in ("id", "narration", "shot"):
+        assert data["scenes"][0]["panels"][-1][key] in second_prompt
+    md = md_path.read_text(encoding="utf-8")
+    assert f"# {title}" in md
+    assert logline in md
+    for scene in data["scenes"]:
+        assert md.count(f"## {scene['scene']} · {scene['title']}\n") == 1
+        for panel in scene["panels"]:
+            assert f"**{panel['id']}**" in md
+            assert not re.search(rf"^#+ .*{re.escape(panel['id'])}", md, re.M)
+    assert len([l for l in md.splitlines() if l.startswith("## ")]) == len(data["scenes"])
+
+
+def test_script_film_skips_existing_pair_without_model_call(vault):
+    json_path, md_path = _outputs(vault)
+    json_path.parent.mkdir(parents=True)
+    json_path.write_text("old json", encoding="utf-8")
+    md_path.write_text("old md", encoding="utf-8")
+    report, ok = script_film(FILM, force=False, post_json=_raising_post)
+    assert ok is True
+    assert json_path.read_text(encoding="utf-8") == "old json"
+    assert md_path.read_text(encoding="utf-8") == "old md"
+    assert any((r.status, r.item, r.note) == ("ok", "script", "exists") for r in report.rows)
+
+
+def test_script_film_force_regenerates_pair(vault):
+    json_path, md_path = _outputs(vault)
+    json_path.parent.mkdir(parents=True)
+    json_path.write_text("old json", encoding="utf-8")
+    md_path.write_text("old md", encoding="utf-8")
+    film = load_film(FILM)
+    calls = []
+    report, ok = script_film(FILM, force=True, post_json=_fake_post([_reply_for(s) for s in film.scenes], calls))
+    assert ok is True, report.markdown()
+    assert json_path.read_text(encoding="utf-8") != "old json"
+    assert md_path.read_text(encoding="utf-8") != "old md"
+    assert len(calls) == len(film.scenes)
+
+
+def test_script_film_regenerates_when_one_output_missing(vault):
+    json_path, md_path = _outputs(vault)
+    json_path.parent.mkdir(parents=True)
+    json_path.write_text("old json", encoding="utf-8")
+    film = load_film(FILM)
+    calls = []
+    report, ok = script_film(FILM, post_json=_fake_post([_reply_for(s) for s in film.scenes], calls))
+    assert ok is True, report.markdown()
+    assert json_path.read_text(encoding="utf-8") != "old json"
+    assert md_path.exists()
+    assert len(calls) == len(film.scenes)
+
+
+def test_script_film_missing_film_raises_file_not_found(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        script_film(tmp_path / "films/nope")
+
+
+@pytest.mark.parametrize(
+    "nodes, marker",
+    [
+        ([{"id": "other", "type": "text", "text": "# T\n\nLine"}], "title"),
+        ([{"id": "title", "type": "text", "text": "# T\n\n"}], "logline"),
+    ],
+)
+def test_script_film_rejects_missing_title_or_logline_without_writing(vault, nodes, marker):
+    (vault / FILM / "story.canvas").write_text(json.dumps({"nodes": nodes, "edges": []}), encoding="utf-8")
+    report, ok = script_film(FILM, post_json=_raising_post)
+    assert ok is False
+    assert not any(p.exists() for p in _outputs(vault))
+    assert marker in report.markdown()
+
+
+def test_script_film_zero_scenes_writes_empty_scenes_without_model_call(vault):
+    for path in (vault / FILM / "scenes").glob("*.md"):
+        path.unlink()
+    report, ok = script_film(FILM, post_json=_raising_post)
+    assert ok is True, report.markdown()
+    json_path, md_path = _outputs(vault)
+    assert json.loads(json_path.read_text(encoding="utf-8"))["scenes"] == []
+    assert not [l for l in md_path.read_text(encoding="utf-8").splitlines() if l.startswith("## ")]
+
+
+def test_script_film_rejects_unresolved_scene_link_before_model_call(vault):
+    path = _first_scene_path(vault)
+    path.write_text(path.read_text(encoding="utf-8").replace("[[dad-v2]]", "[[missing-card]]", 1), encoding="utf-8")
+    report, ok = script_film(FILM, post_json=_raising_post)
+    assert ok is False
+    assert not any(p.exists() for p in _outputs(vault))
+    assert "missing-card" in report.markdown()
+
+
+def test_script_film_rejects_blocked_static_prompt_before_model_call(vault):
+    path = _first_scene_path(vault)
+    _set_section(path, "Action", "- Ben Stiller walks in.")
+    report, ok = script_film(FILM, post_json=_raising_post)
+    assert ok is False
+    assert not any(p.exists() for p in _outputs(vault))
+    assert "Ben Stiller" in report.markdown()
+
+
+def test_script_film_accepts_scene_without_dialogue(vault):
+    _set_section(_first_scene_path(vault), "Dialogue", "None.")
+    film = load_film(FILM)
+    calls = []
+    report, ok = script_film(FILM, post_json=_fake_post([_reply_for(s) for s in film.scenes], calls))
+    assert ok is True, report.markdown()
+    data = json.loads(_outputs(vault)[0].read_text(encoding="utf-8"))
+    assert all(p["dialogue"] == [] for p in data["scenes"][0]["panels"])
+
+
+def _bad_first(scene, case):
+    reply = _reply_for(scene, spread=True)
+    panel = reply["panels"][0]
+    if case == "bad-id":
+        panel["id"] = "bad-id"
+    elif case == "zero":
+        reply["panels"] = []
+    elif case == "five":
+        reply = _reply_for(scene, 5, spread=True)
+    elif case == "character":
+        panel["characters"] = ["no-such-character"]
+    elif case == "prop":
+        panel["props"] = [{"id": "no-such-prop", "form": "x"}]
+    elif case == "blocked":
+        panel["shot"] = "Walter Mitty rides."
+    elif case == "long":
+        panel["narration"] = " ".join(["word"] * 41)
+    elif case == "han":
+        panel["narration"] = "你好"
+    elif case == "dialogue":
+        panel["dialogue"] = [{"speaker": "Dad", "line": "changed", "gloss": "Changed."}]
+    return reply
+
+
+@pytest.mark.parametrize(
+    "case, marker",
+    [
+        ("bad-id", "bad-id"),
+        ("zero", "0 panels"),
+        ("five", "5 panels"),
+        ("character", "no-such-character"),
+        ("prop", "no-such-prop"),
+        ("blocked", "Walter Mitty"),
+        ("long", "41 words"),
+        ("han", "Han"),
+        ("dialogue", "dialogue"),
+    ],
+)
+def test_script_film_reports_invalid_fake_replies_without_writing(vault, case, marker):
+    film = load_film(FILM)
+    replies = [_bad_first(film.scenes[0], case)] + [_reply_for(s) for s in film.scenes[1:]]
+    report, ok = script_film(FILM, post_json=_fake_post(replies, []))
+    assert ok is False
+    assert not any(p.exists() for p in _outputs(vault))
+    assert marker in report.markdown()
+
+
+def test_script_film_rejects_more_than_20_panels(vault):
+    film = load_film(FILM)
+    counts = [4, 4, 4, 4, 4, 1]
+    assert len(film.scenes) == len(counts)
+    replies = [_reply_for(s, n, spread=True) for s, n in zip(film.scenes, counts)]
+    report, ok = script_film(FILM, post_json=_fake_post(replies, []))
+    assert ok is False
+    assert not any(p.exists() for p in _outputs(vault))
+    assert "20" in report.markdown()

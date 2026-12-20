@@ -184,3 +184,65 @@ def validate_panels(scene: Scene, reply: dict, film: Film, terms: list[str]) -> 
     if flat_lines != dialogue_lines(scene.dialogue):
         raise ScriptValidationError(f"scene {scene.scene} dialogue lines do not match Dialogue bullets")
     return panels
+
+
+def _render_markdown(title: str, logline: str, scenes: list[dict]) -> str:
+    out = [f"# {title}\n\n{logline}\n\n"]
+    for scene in scenes:
+        out.append(f"## {scene['scene']} · {scene['title']}\n\n")
+        for panel in scene["panels"]:
+            out.append(f"**{panel['id']}**\n\n")
+            out.append(f"Narration: {panel['narration']}\n\n")
+            out.append(f"Shot: {panel['shot']}\n\n")
+            if panel["dialogue"]:
+                out.append("Dialogue:\n")
+                for item in panel["dialogue"]:
+                    out.append(f"- {item['speaker']}: {item['line']} ({item['gloss']})\n")
+                out.append("\n")
+            else:
+                out.append("Dialogue: _(none)_\n\n")
+    return "".join(out)
+
+
+def script_film(
+    film_path: str | Path,
+    force: bool = False,
+    post_json: Callable[[str, dict[str, str], dict], dict] | None = None,
+) -> tuple[Report, bool]:
+    report = Report(f"VDLC script: {film_path}")
+    film = load_film(film_path)
+    json_path = film.path / "book/script.json"
+    md_path = film.path / "book/script.md"
+    if not force and json_path.is_file() and md_path.is_file():
+        report.add("ok", "script", "exists")
+        return report, True
+    try:
+        title, logline = extract_title_logline(film.canvas)
+        terms = blocklist(film.root)
+        validate_static_prompts(film, terms)
+        sender = post_json if post_json is not None else globals()["post_json"]
+        cfg = load_config()
+        scenes_out: list[dict] = []
+        previous_panels: list[dict] = []
+        total = 0
+        for scene in film.scenes:
+            prompt = scene_prompt(scene, film, title, logline, previous_panels)
+            lint_prompt(prompt, terms)
+            reply = chat(prompt, cfg.text_model, as_json=True, post_json=sender)
+            panels = validate_panels(scene, reply, film, terms)
+            total += len(panels)
+            if total > MAX_PANELS:
+                raise ScriptValidationError(f"film has {total} panels; maximum 20")
+            scenes_out.append({"scene": scene.scene, "title": scene.title, "layer": scene.layer, "panels": panels})
+            previous_panels = panels
+        data = {"film": film.path.name, "title": title, "logline": logline, "scenes": scenes_out}
+    except (ScriptValidationError, BlockedTerm) as exc:
+        note = f"blocked term {exc.term}" if isinstance(exc, BlockedTerm) else str(exc)
+        report.add("fail", "script", note)
+        return report, False
+    book_dir = film.path / "book"
+    book_dir.mkdir(parents=True, exist_ok=True)
+    json_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    md_path.write_text(_render_markdown(title, logline, scenes_out), encoding="utf-8")
+    report.add("ok", "script", f"{len(scenes_out)} scenes, {total} panels")
+    return report, True

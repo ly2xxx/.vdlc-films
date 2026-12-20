@@ -9,3 +9,13 @@ Added `vdlc/script.py` with the title and logline extractor, `dialogue_lines`, s
 - `sdlc_stage.py verify --feature 003-vdlc-book-piece-3-script --phase 1` → phase Verify passed (`python -m pytest tests/test_script.py -v`: 25 passed). Its scope line flagged only local `__pycache__` files, which were removed and are not committed.
 
 Deviations: the prompt also lists the parsed Dialogue bullets, which helps the model copy them exactly. `validate_panels` checks types (narration, shot, characters, props, dialogue) before using them, and raises `ScriptValidationError` with a clear message when one is wrong.
+
+## Phase 2: `script_film` generation and book outputs
+
+Status: passed. Files: vdlc/script.py, tests/test_script.py.
+
+Added `script_film`, which skips when both outputs exist (unless `force`), lints every prompt before any call, makes one `VDLC_TEXT_MODEL` call per scene with the previous panels, validates every reply and the 20-panel cap, and only then writes `book/script.json` and `book/script.md`. Also added `_render_markdown`.
+
+- `sdlc_stage.py verify --feature 003-vdlc-book-piece-3-script --phase 2` → passed (`python -m pytest tests/test_script.py -v`: 46 passed).
+
+Deviations: the test helper `_reply_for` always places a scene's Dialogue bullets in its panels (on panel 1, or spread when `spread=True`), not "empty dialogue by default". Film 001's scenes 1 and 4 have Dialogue bullets, so an empty-dialogue reply would correctly fail validation.

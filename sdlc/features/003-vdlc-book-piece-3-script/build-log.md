@@ -19,3 +19,13 @@ Added `script_film`, which skips when both outputs exist (unless `force`), lints
 - `sdlc_stage.py verify --feature 003-vdlc-book-piece-3-script --phase 2` → passed (`python -m pytest tests/test_script.py -v`: 46 passed).
 
 Deviations: the test helper `_reply_for` always places a scene's Dialogue bullets in its panels (on panel 1, or spread when `spread=True`), not "empty dialogue by default". Film 001's scenes 1 and 4 have Dialogue bullets, so an empty-dialogue reply would correctly fail validation.
+
+## Phase 3: CLI dispatch and regression
+
+Status: passed. Files: vdlc/__main__.py, tests/test_script.py.
+
+Added the `script` subcommand (`--force`) to the CLI. Missing film input exits 2 through the existing handler, a validation failure exits 1, and success writes both files and exits 0.
+
+- `sdlc_stage.py verify --feature 003-vdlc-book-piece-3-script --phase 3 --full` → passed: whole suite 99 passed, and the Verify blocks of phases 1–3 all passed.
+
+Deviations: none. Not covered by tests: a live `VDLC_TEXT_MODEL` call. That runs in piece 7's workflow.

@@ -440,3 +440,44 @@ def test_script_film_rejects_more_than_20_panels(vault):
     assert ok is False
     assert not any(p.exists() for p in _outputs(vault))
     assert "20" in report.markdown()
+
+
+# ---- CLI ---------------------------------------------------------------------
+
+
+def test_build_parser_adds_script_command():
+    from vdlc.__main__ import build_parser
+
+    args = build_parser().parse_args(["script", "films/x", "--force"])
+    assert (args.command, args.film, args.force) == ("script", "films/x", True)
+
+
+def test_main_script_writes_outputs_and_exits_zero(vault, monkeypatch, capsys):
+    from vdlc.__main__ import main
+
+    film = load_film(FILM)
+    monkeypatch.setattr("vdlc.script.post_json", _fake_post([_reply_for(s) for s in film.scenes], []))
+    assert main(["script", str(vault / FILM)]) == 0
+    assert all(p.exists() for p in _outputs(vault))
+    out = capsys.readouterr().out
+    assert "VDLC script" in out
+    assert "| ok | script |" in out
+
+
+def test_main_script_missing_film_exits_two(tmp_path, capsys):
+    from vdlc.__main__ import main
+
+    assert main(["script", str(tmp_path / "films/nope")]) == 2
+    assert not (tmp_path / "films/nope/book").exists()
+    assert "| fail | input |" in capsys.readouterr().out
+
+
+def test_main_script_validation_failure_exits_one(vault, monkeypatch, capsys):
+    from vdlc.__main__ import main
+
+    film = load_film(FILM)
+    replies = [_bad_first(film.scenes[0], "bad-id")] + [_reply_for(s) for s in film.scenes[1:]]
+    monkeypatch.setattr("vdlc.script.post_json", _fake_post(replies, []))
+    assert main(["script", str(vault / FILM)]) == 1
+    assert not any(p.exists() for p in _outputs(vault))
+    assert "| fail | script |" in capsys.readouterr().out

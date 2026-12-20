@@ -76,3 +76,22 @@ def test_resolve_link_returns_card_and_missing_raises(vault):
     assert resolve_link(film, "[[dad-v2]]").id == "dad-v2"
     with pytest.raises(KeyError):
         film.resolve_link("[[missing]]")
+
+
+def test_load_film_missing_folder_raises_file_not_found(tmp_path):
+    (tmp_path / "films").mkdir()
+    with pytest.raises(FileNotFoundError) as exc:
+        load_film(tmp_path / "films/missing")
+    assert "not found" in str(exc.value)
+
+
+def test_load_film_missing_scenes_raises_file_not_found(tmp_path):
+    (tmp_path / "films/plain").mkdir(parents=True)
+    with pytest.raises(FileNotFoundError) as exc:
+        load_film(tmp_path / "films/plain")
+    assert "scenes/" in str(exc.value)
+
+
+def test_card_negative_terms_includes_first_quote(vault):
+    film = load_film("films/001-walter-dad")
+    assert film.cards["2p5d-ink"].negative_terms == ["text artifacts", "extra fingers", "logos", "watermark"]

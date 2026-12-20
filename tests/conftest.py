@@ -4,6 +4,12 @@ from pathlib import Path
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _clear_github_step_summary(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep every test from appending to a real GitHub job summary."""
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+
+
 @pytest.fixture
 def vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A temporary repository root holding copies of film 001 and cards/."""

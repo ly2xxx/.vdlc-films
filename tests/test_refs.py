@@ -126,3 +126,193 @@ def test_build_plan_missing_selected_card_raises(vault):
 def test_build_plan_no_panels_returns_empty(vault):
     film = load_film(FILM)
     assert build_plan(film, {"scenes": []}, force=False, terms=[]) == ([], [], [])
+
+
+# ---- refs_film -----------------------------------------------------------------
+
+import io
+
+from PIL import Image
+
+import vdlc.refs as refs
+from vdlc.refs import refs_film
+
+PASS = {"matches_card": True, "no_text_artifacts": True, "one_person": True, "reason": ""}
+FAIL = {"matches_card": False, "no_text_artifacts": True, "one_person": True, "reason": "wrong face"}
+
+
+def _jpeg(colour="red", size=(900, 900)):
+    buf = io.BytesIO()
+    Image.new("RGB", size, colour).save(buf, format="JPEG")
+    return buf.getvalue()
+
+
+def _install(monkeypatch, image=None, replies=None):
+    calls = {"generate": 0, "chat": 0}
+    queue = list(replies or [])
+
+    def fake_generate(prompt, refs_, aspect, size, post_json=None):
+        calls["generate"] += 1
+        if image is None:
+            raise AssertionError("generate must not be called")
+        return image
+
+    def fake_chat(prompt, model, images=(), as_json=True, post_json=None):
+        calls["chat"] += 1
+        if not queue:
+            raise AssertionError("chat must not be called")
+        return queue.pop(0) if len(queue) > 1 else queue[0]
+
+    monkeypatch.setattr(refs, "generate", fake_generate)
+    monkeypatch.setattr(refs, "chat", fake_chat)
+    return calls
+
+
+def _only_line_changed(before: bytes, after: bytes, key: str):
+    old, new = before.decode("utf-8").splitlines(keepends=True), after.decode("utf-8").splitlines(keepends=True)
+    assert len(old) == len(new)
+    changed = [i for i, (a, b) in enumerate(zip(old, new)) if a != b]
+    assert len(changed) == 1
+    assert new[changed[0]].lstrip().startswith(f"{key}:")
+    return old[changed[0]], new[changed[0]]
+
+
+def _record_save(monkeypatch):
+    recorded = {}
+    original = Image.Image.save
+
+    def save(self, fp, format=None, **params):
+        recorded["format"], recorded["quality"] = format, params.get("quality")
+        return original(self, fp, format=format, **params)
+
+    monkeypatch.setattr(Image.Image, "save", save)
+    return recorded
+
+
+def test_refs_film_character_writes_3x2_jpeg_and_only_face_refs_line(vault, monkeypatch):
+    _write_script(vault, _script(("1", [_panel("1-p1", ["dad-v2"])])))
+    card = vault / "cards/characters/dad-v2.md"
+    before = card.read_bytes()
+    _install(monkeypatch, _jpeg(), [PASS])
+    recorded = _record_save(monkeypatch)
+    report, clean = refs_film(FILM)
+    assert clean is True, report.markdown()
+    with Image.open(vault / "cards/refs/dad-v2.jpg") as sheet:
+        assert sheet.format == "JPEG"
+        assert sheet.size == (1536, 1024)
+    assert recorded == {"format": "JPEG", "quality": 85}
+    old, new = _only_line_changed(before, card.read_bytes(), "face_refs")
+    assert '["cards/refs/dad-v2.jpg"]' in new
+    assert old[old.index("#"):] == new[new.index("#"):]
+
+
+def test_refs_film_prop_writes_3x2_jpeg_and_only_refs_line(vault, monkeypatch):
+    _write_script(vault, _script(("1", [_panel("1-p1", [], ["bag-chevron"])])))
+    card = vault / "cards/props/bag-chevron.md"
+    before = card.read_bytes()
+    _install(monkeypatch, _jpeg(), [{"matches_card": True, "no_text_artifacts": True, "reason": ""}])
+    recorded = _record_save(monkeypatch)
+    report, clean = refs_film(FILM)
+    assert clean is True, report.markdown()
+    with Image.open(vault / "cards/refs/bag-chevron.jpg") as sheet:
+        assert sheet.size == (1536, 1024)
+    assert recorded == {"format": "JPEG", "quality": 85}
+    _, new = _only_line_changed(before, card.read_bytes(), "refs")
+    assert '["cards/refs/bag-chevron.jpg"]' in new
+
+
+def test_refs_film_retries_vision_twice_and_writes_on_third_attempt(vault, monkeypatch):
+    _write_script(vault, _script(("1", [_panel("1-p1", ["dad-v2"])])))
+    calls = _install(monkeypatch, _jpeg(), [FAIL, FAIL, PASS])
+    report, clean = refs_film(FILM)
+    assert clean is True, report.markdown()
+    assert calls["generate"] == 3
+    assert (vault / "cards/refs/dad-v2.jpg").exists()
+    assert "cards/refs/dad-v2.jpg" in (vault / "cards/characters/dad-v2.md").read_text(encoding="utf-8")
+
+
+def test_refs_film_fails_after_three_generations_without_writing(vault, monkeypatch):
+    _write_script(vault, _script(("1", [_panel("1-p1", ["dad-v2"])])))
+    card = vault / "cards/characters/dad-v2.md"
+    before = card.read_bytes()
+    calls = _install(monkeypatch, _jpeg(), [FAIL])
+    report, clean = refs_film(FILM)
+    assert clean is False
+    assert calls["generate"] == 3
+    assert not (vault / "cards/refs/dad-v2.jpg").exists()
+    assert card.read_bytes() == before
+    assert any(r.status == "fail" for r in report.rows)
+
+
+def test_refs_film_skips_non_empty_refs_even_with_force(vault, monkeypatch):
+    card = vault / "cards/characters/dad-v2.md"
+    card.write_text(card.read_text(encoding="utf-8").replace("face_refs: []", 'face_refs: ["personal.jpg"]', 1), encoding="utf-8")
+    before = card.read_bytes()
+    _write_script(vault, _script(("1", [_panel("1-p1", ["dad-v2"])])))
+    _install(monkeypatch)
+    report, clean = refs_film(FILM, force=True)
+    assert clean is True
+    assert not (vault / "cards/refs/dad-v2.jpg").exists()
+    assert card.read_bytes() == before
+    assert "skipped" in report.markdown()
+
+
+def test_refs_film_reports_exists_without_force(vault, monkeypatch):
+    sheet = vault / "cards/refs/dad-v2.jpg"
+    sheet.parent.mkdir(parents=True)
+    sheet.write_bytes(b"old sheet")
+    card = vault / "cards/characters/dad-v2.md"
+    before = card.read_bytes()
+    _write_script(vault, _script(("1", [_panel("1-p1", ["dad-v2"])])))
+    _install(monkeypatch)
+    report, clean = refs_film(FILM)
+    assert clean is True
+    assert sheet.read_bytes() == b"old sheet"
+    assert card.read_bytes() == before
+    assert "exists" in report.markdown()
+
+
+def test_refs_film_force_regenerates_and_replaces_after_pass(vault, monkeypatch):
+    sheet = vault / "cards/refs/dad-v2.jpg"
+    sheet.parent.mkdir(parents=True)
+    sheet.write_bytes(_jpeg("blue"))
+    old = sheet.read_bytes()
+    _write_script(vault, _script(("1", [_panel("1-p1", ["dad-v2"])])))
+    _install(monkeypatch, _jpeg("green"), [PASS])
+    report, clean = refs_film(FILM, force=True)
+    assert clean is True, report.markdown()
+    assert sheet.read_bytes() != old
+    assert "cards/refs/dad-v2.jpg" in (vault / "cards/characters/dad-v2.md").read_text(encoding="utf-8")
+
+
+def test_refs_film_no_panels_is_ok_and_writes_nothing(vault, monkeypatch):
+    before = _card_bytes(vault)
+    _write_script(vault, {"scenes": []})
+    _install(monkeypatch)
+    report, clean = refs_film(FILM)
+    assert clean is True
+    assert not (vault / "cards/refs").exists()
+    assert _card_bytes(vault) == before
+
+
+def test_refs_film_missing_or_invalid_script_raises_refs_input_error(vault, monkeypatch):
+    _install(monkeypatch)
+    with pytest.raises(RefsInputError):
+        refs_film(FILM)
+    _write_script(vault, "not json")
+    with pytest.raises(RefsInputError):
+        refs_film(FILM)
+    assert not (vault / "cards/refs").exists()
+
+
+def test_refs_film_blocked_term_writes_no_sheet_or_card_change(vault, monkeypatch):
+    dad = vault / "cards/characters/dad-v2.md"
+    dad.write_text(dad.read_text(encoding="utf-8").replace("> a Chinese man", "> Ben Stiller, a Chinese man", 1), encoding="utf-8")
+    before = _card_bytes(vault)
+    _write_script(vault, _script(("1", [_panel("1-p1", ["dad-v2"], ["bag-chevron"])])))
+    _install(monkeypatch)
+    report, clean = refs_film(FILM)
+    assert clean is False
+    assert "blocked term Ben Stiller" in report.markdown()
+    assert not (vault / "cards/refs").exists()
+    assert _card_bytes(vault) == before

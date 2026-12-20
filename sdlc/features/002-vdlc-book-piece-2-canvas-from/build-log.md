@@ -19,3 +19,13 @@ Added `vdlc/canvas.py` with `SceneSpec`, the vision prompt and `request_page`, `
 - `sdlc_stage.py verify --feature 002-vdlc-book-piece-2-canvas-from --phase 2` → passed (`python -m pytest tests/test_canvas.py -v`: 4 passed).
 
 Deviations: `write_scene` also writes a `## Transcribed from the notebook` quote block when the vision reply has a transcription. The plan's required headings and keys are unchanged, and this matches the hand-written scene cards.
+
+## Phase 3: Cards and canvas layout
+
+Status: passed. Files: vdlc/canvas.py, tests/test_canvas.py.
+
+Added `SceneRecord`, `ensure_cards`, which lints and creates missing character and prop cards and never touches existing ones, and `build_canvas`, which lays out scene groups, scene and sketch nodes, card nodes and edges with the Facts ids and positions.
+
+- `sdlc_stage.py verify --feature 002-vdlc-book-piece-2-canvas-from --phase 3` → passed (`python -m pytest tests/test_canvas.py -v`: 8 passed).
+
+Deviations: none.

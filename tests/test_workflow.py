@@ -269,27 +269,45 @@ def test_existing_suite_unchanged():
     assert "sdlc.yml" not in text and "ly2xxx/.github" not in text
 
 
-def _gate_runs(condition: str, result: str, start: str) -> bool:
-    """Evaluate a gate's `if:` for one upstream result and start value (resolve succeeded)."""
+def _evaluate(condition: str, results: dict[str, str], start: str) -> bool:
+    """Evaluate a job's `if:` given the results of earlier jobs and the start value."""
     expr = condition.removeprefix("${{").removesuffix("}}").strip()
-    expr = expr.replace("!cancelled()", "True").replace("needs.resolve.result == 'success'", "True")
-    expr = expr.replace("&&", " and ").replace("||", " or ")
-    expr = re.sub(r"needs\.[\w-]+\.result", repr(result), expr)
+    expr = expr.replace("!cancelled()", "True")
     expr = expr.replace("needs.resolve.outputs.start", repr(start))
-    return bool(eval(expr))  # noqa: S307 - our own workflow text, built from == / != / and / or only
+    expr = re.sub(r"needs\.([\w-]+)\.result", lambda m: repr(results[m.group(1)]), expr)
+    expr = expr.replace("&&", " and ").replace("||", " or ")
+    return bool(eval(expr))  # noqa: S307 - our own workflow text: == / != / and / or only
 
 
-def test_gates_never_resume_after_a_failed_stage():
+def _simulate(start: str, failing: str | None) -> dict[str, str]:
+    """Walk the jobs in order as GitHub would: run a job whose `if:` holds, else skip it."""
     jobs = load_workflow()["jobs"]
-    gates = {"review-canvas": "canvas", "review-script": "script", "review-refs": "refs", "book": "pictures"}
+    results = {"resolve": "success"}
+    for job_id, job in list(jobs.items())[1:]:
+        if _evaluate(job["if"], results, start):
+            results[job_id] = "failure" if job_id == failing else "success"
+        else:
+            results[job_id] = "skipped"
+    return results
+
+
+def test_gates_never_resume_after_a_failed_stage_or_gate():
+    jobs = list(load_workflow()["jobs"])[1:]
     order = ["canvas", "script", "refs", "pictures", "book"]
-    for gate, stage in gates.items():
-        condition = jobs[gate]["if"]
-        for start in ["auto", *order]:
-            assert _gate_runs(condition, "success", start)
-            assert not _gate_runs(condition, "failure", start)
-            stage_skipped_by_start = start != "auto" and order.index(start) > order.index(stage)
-            assert _gate_runs(condition, "skipped", start) is stage_skipped_by_start, (gate, start)
+    for start in ["auto", *order]:
+        clean = _simulate(start, None)
+        assert clean["pull-request"] == "success", start
+        first = 0 if start == "auto" else order.index(start)
+        for stage in order[:first]:
+            assert clean[stage] == "skipped", (start, stage)
+        for stage in order[first:]:
+            assert clean[stage] == "success", (start, stage)
+        for failing in jobs:
+            if clean[failing] != "success":
+                continue
+            results = _simulate(start, failing)
+            later = jobs[jobs.index(failing) + 1:]
+            assert all(results[job] == "skipped" for job in later), (start, failing, results)
 
 
 def test_issue_runs_only_when_opened_or_labelled_vdlc():

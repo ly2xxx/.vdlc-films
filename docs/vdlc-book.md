@@ -110,6 +110,15 @@ Read from the code and docs on 2026-12-20. Use these exactly.
   `canvas_film(film_path, force=False, post_json=None) -> (Report, bool)`.
   `main` catches `FileNotFoundError` and `CanvasInputError` → exit 2.
   Patch `vdlc.canvas.post_json` in tests. Pillow is in `requirements.txt`.
+- Piece 3 (PR 23): `vdlc/script.py`: `ScriptValidationError`,
+  `dialogue_lines(section)`, `extract_title_logline(canvas) -> (title, logline)`
+  (film 001: `"001 walter-dad"`), `scene_cards(scene, film)`, `scene_prompt`,
+  `validate_static_prompts`, `validate_panels`, `script_film(film_path,
+  force=False, post_json=None)`; CLI `script`. `book/script.json` panel keys
+  are exactly `id, narration, dialogue, shot, characters, props`; dialogue
+  items `speaker, line, gloss`; props `id, form`. Patch `vdlc.script.post_json`
+  in tests. Card front matter lines can carry a trailing `# comment`
+  (`face_refs: []   # TODO ...` in `dad-v2`): edit the one line, keep the rest.
 - Known gaps (not to fix unless a piece says so): a generated scene links only
   the first character and prop of its page; `canvas --force` runs `check` on the
   existing `story.canvas`, not the generated one.

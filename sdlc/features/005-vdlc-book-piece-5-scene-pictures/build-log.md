@@ -25,3 +25,16 @@ Commands:
 Deviations:
 - `refs.prop_forms` returns form names (`Computer bag`), not table rows, as the plan's open question allowed for. `_prop_row` checks the form is one of `prop_forms(card)` and returns the full `| Form | Where | Description |` row from the card file, so the prompt carries the form's description.
 - The reference-image test compares resolved paths, because `film.path` is relative to the working directory.
+
+## Phase 3: vision scoring, redraws, checks, and report exit
+
+Status: passed. Files changed: vdlc/pictures.py, tests/test_pictures.py.
+
+Every panel picture is now scored by the vision model against its reference sheets (`face`, `prop`, `style`, `story`, `issues`); a panel passes when all four scores are at least 7, otherwise it is redrawn with the issues appended, up to three evaluations. `book/checks.json` stores each panel's scores, issues, attempts and result, the report has a row per panel, and any failed panel makes the command exit 1.
+
+Commands:
+- `python3 ../.github/actions/sdlc-stage/sdlc_stage.py verify --test-command 'python -m pytest -q' --feature 005-vdlc-book-piece-5-scene-pictures --phase 3` → Result: PASSED (14 passed).
+
+Deviations:
+- `VISION_PROMPT` tells the model to score 10 for face or prop when the panel has no character or prop, so empty panels are not failed for nothing to compare.
+- A vision reply that cannot be parsed (or a `chat` exception) already counts as a failed attempt in this phase; phase 4 adds the same for `generate`.

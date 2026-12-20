@@ -30,3 +30,13 @@ Added the argparse entry point with the `check` subcommand. `check_film` reports
 - `python -m vdlc check films/001-walter-dad` → exit 0.
 
 Deviations: none.
+
+## Phase 4: Ollama client and final feature gate
+
+Status: passed. Files: vdlc/ollama.py, tests/test_ollama.py.
+
+Added `chat()`, which posts to `{OLLAMA_HOST}/api/chat` with the bearer key, asks for JSON, parses the reply and retries exactly once on invalid JSON, plus the default urllib `post_json` transport (never called by tests).
+
+- `sdlc_stage.py verify --feature 001-vdlc-book-piece-1-vault-loader --phase 4 --full` → passed: whole suite `python -m pytest -q` 28 passed, and the Verify blocks of phases 1–4 all passed.
+
+Deviations: none.

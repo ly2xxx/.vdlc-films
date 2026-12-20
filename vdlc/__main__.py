@@ -7,6 +7,7 @@ from pathlib import Path
 from vdlc.canvas import CanvasInputError, canvas_film
 from vdlc.lint import BlockedTerm, blocklist, lint_prompt
 from vdlc.report import Report
+from vdlc.script import script_film
 from vdlc.vault import load_film
 
 
@@ -58,6 +59,9 @@ def build_parser() -> argparse.ArgumentParser:
     canvas = commands.add_parser("canvas", help="Build a first-draft canvas from source photos.")
     canvas.add_argument("film")
     canvas.add_argument("--force", action="store_true")
+    script = commands.add_parser("script", help="Build the panel-by-panel script for a film.")
+    script.add_argument("film")
+    script.add_argument("--force", action="store_true")
     return parser
 
 
@@ -68,6 +72,8 @@ def main(argv: list[str] | None = None) -> int:
             report, clean = check_film(args.film)
         elif args.command == "canvas":
             report, clean = canvas_film(args.film, force=args.force)
+        elif args.command == "script":
+            report, clean = script_film(args.film, force=args.force)
         else:
             return 2
     except (FileNotFoundError, CanvasInputError) as exc:

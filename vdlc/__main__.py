@@ -1,0 +1,70 @@
+"""Command line: python -m vdlc <command> films/<film>."""
+
+import argparse
+import re
+from pathlib import Path
+
+from vdlc.lint import BlockedTerm, blocklist, lint_prompt
+from vdlc.report import Report
+from vdlc.vault import load_film
+
+
+def _wiki_id(link: str) -> str:
+    match = re.search(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]", link)
+    return match.group(1).strip() if match else link.strip()
+
+
+def check_film(film_path: str | Path, root: str | Path | None = None) -> tuple[Report, bool]:
+    root = Path.cwd() if root is None else Path(root)
+    film = load_film(film_path)
+    report = Report(f"VDLC check: {film_path}")
+    report.add(
+        "ok",
+        "film",
+        f"{len(film.scenes)} scenes, {len(film.cards)} cards, "
+        f"canvas {'present' if film.canvas is not None else 'absent'}",
+    )
+    for scene in film.scenes:
+        for field_name in ("character", "prop", "style"):
+            link = getattr(scene, field_name)
+            if link and _wiki_id(link) not in film.cards:
+                report.add("fail", f"scene {scene.scene} {field_name}", f"missing card {link}")
+        if scene.sketch and not (scene.path.parent / scene.sketch).exists():
+            report.add("fail", f"scene {scene.scene} sketch", scene.sketch)
+    if film.canvas is not None:
+        for node in film.canvas.get("nodes", []):
+            file = node.get("file")
+            if node.get("type") == "file" and file and not (root / file).exists():
+                report.add("fail", f"canvas node {node.get('id', file)}", f"missing file {file}")
+    terms = blocklist(root)
+    for card in film.cards.values():
+        try:
+            lint_prompt(card.prompt_text, terms)
+        except BlockedTerm as exc:
+            report.add("fail", f"card {card.id}", f"blocked term {exc.term}")
+    for scene in film.scenes:
+        count = scene.body.count("[guess:")
+        if count > 0:
+            report.add("warn", f"scene {scene.scene}", f"{count} guess markers")
+    return report, not any(row.status == "fail" for row in report.rows)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="vdlc")
+    commands = parser.add_subparsers(dest="command", required=True)
+    check = commands.add_parser("check", help="Check a film folder and its cards.")
+    check.add_argument("film")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.command == "check":
+        report, clean = check_film(args.film)
+        report.emit()
+        return 0 if clean else 1
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

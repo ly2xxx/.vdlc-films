@@ -19,3 +19,14 @@ Added `load_film()` with `Scene`, `Card` and `Film` dataclasses, front-matter an
 - `sdlc_stage.py verify --feature 001-vdlc-book-piece-1-vault-loader --phase 2` → passed (`python -m pytest tests/test_vault.py -v`: 7 passed).
 
 Deviations: none.
+
+## Phase 3: `check` subcommand and failure/warning report
+
+Status: passed. Files: vdlc/__main__.py, tests/test_main.py.
+
+Added the argparse entry point with the `check` subcommand. `check_film` reports missing card links, missing sketches, canvas file nodes pointing at missing files and blocked terms in card prompt text as failures, and `[guess:` counts per scene as warnings. Film 001 checks clean (exit 0, six guess warnings).
+
+- `sdlc_stage.py verify --feature 001-vdlc-book-piece-1-vault-loader --phase 3` → phase Verify passed (`python -m pytest tests/test_main.py -v`: 10 passed). Its scope line flagged only local `__pycache__` files, which were removed and are not committed.
+- `python -m vdlc check films/001-walter-dad` → exit 0.
+
+Deviations: none.

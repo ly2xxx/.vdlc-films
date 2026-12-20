@@ -1,0 +1,131 @@
+name: VDLC Picture Book
+
+# Sketch photo -> canvas -> script -> reference sheets -> scene pictures -> book PDF,
+# one numbered job per stage, like the SDLC pipeline. Each stage runs
+# `python -m vdlc <command> films/<film>`, which appends its report to the job summary,
+# then commits its outputs to the branch vdlc/<film>.
+#
+# Start it: Run workflow with a film folder name, or open an issue labelled "vdlc"
+# whose body has a line "film: <folder>".
+#
+# One-time setup (Settings):
+#   Secrets: OLLAMA_API_KEY (text and vision), GEMINI_API_KEY (reference sheets and pictures).
+#   Optional variables: VDLC_TEXT_MODEL, VDLC_VISION_MODEL, VDLC_IMAGE_MODEL, VDLC_MAX_IMAGES.
+#   Environments -> vdlc-review -> Required reviewers, to pause at each ✋ job.
+#   Actions -> General -> "Allow GitHub Actions to create and approve pull requests",
+#   so the last job can open the pull request.
+
+on:
+  workflow_dispatch:
+    inputs:
+      film:
+        description: "Film folder name, e.g. 001-walter-dad"
+        required: true
+        type: string
+      start:
+        description: "Stage to start from"
+        required: false
+        default: auto
+        type: choice
+        options: [auto, canvas, script, refs, pictures, book]
+      force:
+        description: "Force stage outputs"
+        required: false
+        default: false
+        type: boolean
+  issues:
+    types: [opened, labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# An unset variable is an empty string, so each one falls back to vdlc/config.py's default.
+env:
+  OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+  VDLC_TEXT_MODEL: ${{ vars.VDLC_TEXT_MODEL || 'deepseek-v4.1-flash:cloud' }}
+  VDLC_VISION_MODEL: ${{ vars.VDLC_VISION_MODEL || 'qwen3-vl:235b-cloud' }}
+  VDLC_IMAGE_MODEL: ${{ vars.VDLC_IMAGE_MODEL || 'gemini-nano-banana-2.1' }}
+  VDLC_MAX_IMAGES: ${{ vars.VDLC_MAX_IMAGES || '40' }}
+
+jobs:
+  resolve:
+    name: resolve
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (contains(github.event.issue.labels.*.name, 'vdlc') &&
+       contains(github.event.issue.body, 'film:'))
+    outputs:
+      film: ${{ steps.resolve.outputs.film }}
+      start: ${{ steps.resolve.outputs.start }}
+      force: ${{ steps.resolve.outputs.force }}
+    concurrency:
+      group: vdlc-${{ inputs.film || github.event.issue.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Resolve film
+        id: resolve
+        shell: bash
+        env:
+          INPUT_FILM: ${{ inputs.film }}
+          INPUT_START: ${{ inputs.start }}
+          INPUT_FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" = "issues" ]; then
+            if ! jq -e '.issue.labels[]?.name | select(. == "vdlc")' "$GITHUB_EVENT_PATH" >/dev/null; then
+              echo "Issue is not labelled vdlc" >&2
+              exit 1
+            fi
+            film="$(jq -r '.issue.body // ""' "$GITHUB_EVENT_PATH" | tr -d '\r' | sed -n 's/^[[:space:]]*film:[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' | head -n 1)"
+            if [ -z "$film" ]; then
+              echo "Issue body has no readable film: <folder> line" >&2
+              exit 1
+            fi
+            start="auto"
+            force="false"
+          else
+            film="$INPUT_FILM"
+            start="$INPUT_START"
+            force="$INPUT_FORCE"
+          fi
+          if [ -z "$film" ]; then
+            echo "film is required" >&2
+            exit 1
+          fi
+          case "$film" in
+            */*|.*) echo "film must be a folder name, not a path" >&2; exit 1 ;;
+          esac
+          if ! printf '%s' "$film" | grep -Eq '^[A-Za-z0-9._-]+$'; then
+            echo "film may use only letters, digits, dot, dash and underscore" >&2
+            exit 1
+          fi
+          if [ ! -d "films/$film" ]; then
+            echo "films/$film does not exist on main" >&2
+            exit 1
+          fi
+          printf 'film=%s\n' "$film" >> "$GITHUB_OUTPUT"
+          printf 'start=%s\n' "${start:-auto}" >> "$GITHUB_OUTPUT"
+          printf 'force=%s\n' "${force:-false}" >> "$GITHUB_OUTPUT"
+          echo "### VDLC Picture Book: \`films/$film\` from \`${start:-auto}\` on \`vdlc/$film\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check out or create the film branch
+        shell: bash
+        env:
+          FILM: ${{ steps.resolve.outputs.film }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin
+          if git ls-remote --exit-code --heads origin "vdlc/$FILM" >/dev/null 2>&1; then
+            git checkout "vdlc/$FILM"
+          else
+            git checkout -b "vdlc/$FILM" origin/main
+            git push origin "vdlc/$FILM"
+          fi

@@ -138,6 +138,11 @@ Read from the code and docs on 2026-12-20. Use these exactly.
   `book/checks.json` is `{panel-id: {scores: {face, prop, style, story},
   issues: [str], attempts: int, passed: bool}}` (sorted keys, indent 2). Tests
   patch `vdlc.pictures.generate` and `vdlc.pictures.chat`.
+- Piece 6 (PR 42): `vdlc/book.py`: `BookInputError`, `book_film(film_path,
+  force=False, allow_failed=False)`; CLI `book [--force] [--allow-failed]`,
+  `BookInputError` → exit 2. Writes `book/book.pdf` (A5) and `book/book.json`
+  only when every panel has a picture and a passed check (or
+  `--allow-failed`). `reportlab>=5.1.3` is in `requirements.txt`.
 - Known gaps (not to fix unless a piece says so): a generated scene links only
   the first character and prop of its page; `canvas --force` runs `check` on the
   existing `story.canvas`, not the generated one; in `refs`, an exception
@@ -298,5 +303,12 @@ stages as numbered jobs, like the SDLC pipeline.
   request into `main` and uploads `book.pdf` as an artifact.
 - `concurrency: vdlc-<film>`; secrets `OLLAMA_API_KEY`, `GEMINI_API_KEY`;
   variables for the models and `VDLC_MAX_IMAGES`.
+- Each stage job runs `pip install -r requirements.txt`, then its
+  `python -m vdlc <command> films/<film>` (the command appends its own report
+  to the job summary), then commits `films/<film>/` and `cards/refs/` and pushes
+  `vdlc/<film>`. `start` skips the earlier stage jobs (`if:`), not the gates
+  after them. Permissions: `contents: write`, `pull-requests: write`.
+- PyYAML reads the workflow's `on:` key as `True`; tests read
+  `data.get("on", data.get(True))`.
 - Tests: `tests/test_workflow.py` loads the YAML and checks job names, `needs`
   order, environments, triggers and that every stage calls `python -m vdlc`.

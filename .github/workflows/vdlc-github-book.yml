@@ -294,3 +294,128 @@ jobs:
           ref: vdlc/${{ needs.resolve.outputs.film }}
       - name: Point the reviewer at the branch
         run: echo "✋ Review reference sheets on [vdlc/${{ needs.resolve.outputs.film }}](${{ github.server_url }}/${{ github.repository }}/tree/vdlc/${{ needs.resolve.outputs.film }}/films/${{ needs.resolve.outputs.film }}) and approve this job to go on." >> "$GITHUB_STEP_SUMMARY"
+
+  pictures:
+    name: 4 · Scene pictures + consistency check
+    needs: [resolve, review-refs]
+    runs-on: ubuntu-latest
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.review-refs.result == 'success' && needs.resolve.outputs.start != 'book' }}
+    concurrency:
+      group: vdlc-${{ needs.resolve.outputs.film }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: vdlc/${{ needs.resolve.outputs.film }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run pictures
+        run: python -m vdlc pictures "films/${{ needs.resolve.outputs.film }}" ${{ needs.resolve.outputs.force == 'true' && '--force' || '' }}
+      - name: Add picture thumbnails to summary
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "### Scene pictures"
+            find "films/${{ needs.resolve.outputs.film }}/book/pictures" -maxdepth 1 -name '*.jpg' -print0 2>/dev/null |
+              sort -z |
+              while IFS= read -r -d '' picture; do
+                panel="$(basename "$picture" .jpg)"
+                echo "![$panel](https://raw.githubusercontent.com/${{ github.repository }}/vdlc/${{ needs.resolve.outputs.film }}/films/${{ needs.resolve.outputs.film }}/book/pictures/$panel.jpg)"
+              done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit and push
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          FILM: ${{ needs.resolve.outputs.film }}
+          STAGE: pictures
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # cards/ holds new cards, the sheets in cards/refs and the front matter that points at them.
+          git add -A "films/$FILM" cards
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "vdlc: $STAGE $FILM"
+            git push origin "HEAD:vdlc/$FILM"
+          fi
+
+  book:
+    name: 5 · Book PDF
+    needs: [resolve, pictures]
+    runs-on: ubuntu-latest
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && (needs.pictures.result == 'success' || needs.pictures.result == 'skipped') }}
+    concurrency:
+      group: vdlc-${{ needs.resolve.outputs.film }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: vdlc/${{ needs.resolve.outputs.film }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run book
+        run: python -m vdlc book "films/${{ needs.resolve.outputs.film }}" ${{ needs.resolve.outputs.force == 'true' && '--force' || '' }}
+      - name: Commit and push
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          FILM: ${{ needs.resolve.outputs.film }}
+          STAGE: book
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # cards/ holds new cards, the sheets in cards/refs and the front matter that points at them.
+          git add -A "films/$FILM" cards
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "vdlc: $STAGE $FILM"
+            git push origin "HEAD:vdlc/$FILM"
+          fi
+
+  pull-request:
+    name: 6 · ✋ Open the pull request
+    needs: [resolve, book]
+    runs-on: ubuntu-latest
+    environment: vdlc-review
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.book.result == 'success' }}
+    concurrency:
+      group: vdlc-${{ needs.resolve.outputs.film }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: vdlc/${{ needs.resolve.outputs.film }}
+          fetch-depth: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: book-pdf
+          path: films/${{ needs.resolve.outputs.film }}/book/book.pdf
+      - name: Open pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FILM: ${{ needs.resolve.outputs.film }}
+        run: |
+          set -euo pipefail
+          open="$(gh pr list --head "vdlc/$FILM" --base main --state open --json number --jq 'length')"
+          if [ "$open" != "0" ]; then
+            echo "Pull request already exists for vdlc/$FILM"
+          else
+            gh pr create --base main --head "vdlc/$FILM" --title "VDLC Picture Book: $FILM" --body "Automated picture-book build for films/$FILM. The book is \`films/$FILM/book/book.pdf\` (also the \`book-pdf\` artifact of run ${{ github.run_id }}); \`book/book.json\` is the manifest for the vision stage."
+          fi
+          echo "### Pull request for \`vdlc/$FILM\` is open; the PDF is the \`book-pdf\` artifact." >> "$GITHUB_STEP_SUMMARY"

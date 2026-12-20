@@ -143,6 +143,12 @@ Read from the code and docs on 2026-12-20. Use these exactly.
   `BookInputError` → exit 2. Writes `book/book.pdf` (A5) and `book/book.json`
   only when every panel has a picture and a passed check (or
   `--allow-failed`). `reportlab>=5.1.3` is in `requirements.txt`.
+- Piece 7 (PR 48): `.github/workflows/vdlc-github-book.yml` ("VDLC Picture
+  Book"): `resolve` → five stage jobs and four `vdlc-review` gates, work on
+  `vdlc/<film>`, PR into `main`, `book-pdf` artifact. Every job lists `resolve`
+  in `needs`; a gate runs only when its stage passed or `start` skipped it and
+  the previous gate passed. Tests: `tests/test_workflow.py` (simulates the job
+  chain).
 - Known gaps (not to fix unless a piece says so): a generated scene links only
   the first character and prop of its page; `canvas --force` runs `check` on the
   existing `story.canvas`, not the generated one; in `refs`, an exception

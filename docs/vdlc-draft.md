@@ -77,7 +77,21 @@ Read from the code on 2026-12-20. Use these exactly.
 
 ## Done
 
-Nothing yet.
+- Piece 1 (PR 61): `vdlc/config.py`: `ConfigError`, `Config.image_backend`,
+  `resolve_backend(cfg)`; `main` maps `ConfigError` to exit 2. `refs_film`,
+  `pictures_film` and `book_film` call `resolve_backend` first (bad setting →
+  exit 2). `vdlc/pictures.py`: `_read_checks`, `_sketch_note`, `_scene_for`,
+  `_sketch_source(film, scene_id) -> Path | None`, `_save_sketch_jpeg(source,
+  target)`, `_sketch_entry()`, `_existing_entry()`, `_failed_sketch_entry(scene_id)`,
+  `_pictures_sketch(film, cfg, panels, force, panel)`; kept pictures report status
+  `exists`. Gemini entries carry `"backend": "gemini"`. `vdlc/book.py`:
+  `_check_backend(check)`, `_manifest_backend(script, checks)`; `book.json` has
+  top-level `backend`. `tests/conftest.py` autouse fixture `_default_gemini_key`
+  sets `GEMINI_API_KEY=test-key` for every test. 230 tests.
+- Known gaps from piece 1's review (piece 2 fixes both): a non-empty
+  but unreadable sketch makes `_save_sketch_jpeg` raise `PIL.UnidentifiedImageError`
+  (a crash, not a failed panel); `_manifest_backend` counts `existing` as
+  neither gemini nor sketch, so a book of only kept pictures says "mixed".
 
 ## Piece 1: Sketch-draft backend
 
@@ -149,6 +163,13 @@ summary and the pull request, and the README explains setup and use.
   that `*.png`, video and audio are not), "Exit codes and costs" (0/1/2,
   `VDLC_MAX_IMAGES`), "Obsidian vault" (open the repo folder; `cards/`,
   `films/`). Drop the wrong "no full-size images" sentence.
+- Fix piece 1's gaps: in `_pictures_sketch`, an exception from
+  `_save_sketch_jpeg` (`OSError`, which includes `PIL.UnidentifiedImageError`)
+  fails that panel with issue "unreadable sketch for scene <id>", `passed`
+  false, `backend` `sketch`, and the run goes on to the next panel (exit 1).
+  In `_manifest_backend`, `existing` counts as `gemini`. Tests in
+  `tests/test_pictures.py` (a non-image `.jpg` sketch) and `tests/test_book.py`
+  (all-`existing` → `gemini`; `existing` + `sketch` → `mixed`).
 - Tests in `tests/test_workflow.py`: the input and its options; `resolve` has
   output `backend`; the three jobs pass it; the PR title text; a new
   `tests/test_readme.py`: the headings in order, and every secret and

@@ -119,9 +119,21 @@ Read from the code and docs on 2026-12-20. Use these exactly.
   items `speaker, line, gloss`; props `id, form`. Patch `vdlc.script.post_json`
   in tests. Card front matter lines can carry a trailing `# comment`
   (`face_refs: []   # TODO ...` in `dad-v2`): edit the one line, keep the rest.
+- Piece 4 (PR 30): `vdlc/gemini.py`: `GEMINI_URL`, `generate(prompt, refs,
+  aspect, size, post_json=None) -> bytes` (`refs` = list of `(path, kind)`; last
+  image block wins; `ValueError("no image")` when none). `vdlc/refs.py`:
+  `RefsInputError`, `read_script(film)`, `selected_ids(script)`,
+  `scene_style(film, scene_id) -> Card`, `style_prompts_for_card`, `prop_forms(card)`,
+  `ref_values(card)`, `save_sheet_jpeg(raw, target)` (fit 1536x1024, JPEG q85),
+  `refs_film(film_path, force=False, image_post_json=None, vision_post_json=None)`;
+  CLI `refs`, `RefsInputError` → exit 2. Sheets live at `cards/refs/<id>.jpg`
+  and the card's `face_refs`/`refs` holds `["cards/refs/<id>.jpg"]`, a path from
+  the repo root (`film.root`). Tests patch `vdlc.refs.generate` and
+  `vdlc.refs.chat`.
 - Known gaps (not to fix unless a piece says so): a generated scene links only
   the first character and prop of its page; `canvas --force` runs `check` on the
-  existing `story.canvas`, not the generated one.
+  existing `story.canvas`, not the generated one; in `refs`, an exception
+  from `generate` or `chat` (HTTP error, no image) stops the run with no summary.
 
 ## Piece 1: Vault loader and check
 
@@ -233,6 +245,11 @@ the reference sheets.
   prop, style, story: 0–10, issues: [..]}`; passes when every score ≥ 7.
   A failing picture is redrawn with the issues appended, up to 2 times.
 - Stops before exceeding `VDLC_MAX_IMAGES` (default 40) calls per run.
+- An exception from `generate` or `chat` (HTTP error, `ValueError`, bad JSON)
+  counts as a failed attempt with the error as its issue, never a crash, so
+  the report is always emitted. Reuse `refs.save_sheet_jpeg`-style saving and
+  `refs.scene_style`; read sheet paths from the cards' `face_refs` / `refs`
+  (paths from `film.root`); a panel card with no sheet is bad input, exit 2.
 - Writes `book/checks.json` (`{panel-id: {scores, issues, attempts, passed}}`)
   and a report row per panel; exits 1 if any panel failed.
 - Tests: fakes for both models: pass first time; fail then pass; fail 3 times

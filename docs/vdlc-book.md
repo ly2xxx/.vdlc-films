@@ -169,16 +169,24 @@ sketch crops from `films/<film>/sources/*.jpg` when the film has no canvas.
 `python -m vdlc script films/<film>` writes `book/script.json` and
 `book/script.md`: the story told panel by panel.
 
-- One `VDLC_TEXT_MODEL` call per scene, given the logline, the scene file, its
-  cards' prompt text and the previous scene's panels. 1–4 panels per scene, at
+- One `VDLC_TEXT_MODEL` call per scene, given the logline (the `title` text
+  node of `story.canvas`), the scene's `scene`, `title`, `layer` and
+  `Scene.prompt_text` (its Action, Dialogue and Ad sections), its cards' prompt
+  text and the previous scene's panels. Never the whole scene file: its
+  `## Transcribed from the notebook` quote may name blocklisted people (film
+  001's 2A does), which would fail the prompt lint. 1–4 panels per scene, at
   most 20 in all.
 - `script.json`: `{film, title, logline, scenes: [{scene, title, layer, panels:
   [{id: "<scene>-p<n>", narration, dialogue: [{speaker, line, gloss}], shot,
   characters: [card ids], props: [{id, form}]}]}]}`. `shot` describes only
   framing, action and setting; character, prop and style words are added later
   from the cards, never written by the model.
-- Dialogue keeps the scene file's lines (Chinese stays Chinese; `gloss` in
-  English). Narration is English, at most 40 words.
+- Dialogue keeps the scene file's lines: the `- ` bullets of its
+  `## Dialogue` section, bullet marker removed (`Scene.dialogue` is that
+  section as one string). Across a scene's panels, in order, the `line`
+  values equal those bullets exactly; a line appears in one panel only, and a
+  scene with no bullets has no dialogue. Chinese stays Chinese; `gloss` is
+  English. Narration is English, at most 40 words.
 - Validates the shape, ids, card ids and limits; lints every `shot`; writes
   `script.md` (readable, one heading per scene).
 - Tests: fake replies → valid files; a reply with an unknown card id, 5 panels

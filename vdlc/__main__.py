@@ -4,6 +4,7 @@ import argparse
 import re
 from pathlib import Path
 
+from vdlc.book import BookInputError, book_film
 from vdlc.canvas import CanvasInputError, canvas_film
 from vdlc.lint import BlockedTerm, blocklist, lint_prompt
 from vdlc.pictures import PicturesInputError, pictures_film
@@ -71,6 +72,10 @@ def build_parser() -> argparse.ArgumentParser:
     pictures.add_argument("film")
     pictures.add_argument("--force", action="store_true")
     pictures.add_argument("--panel", dest="panel_id", default=None)
+    book = commands.add_parser("book", help="Lay out the film as an A5 PDF and manifest.")
+    book.add_argument("film")
+    book.add_argument("--force", action="store_true")
+    book.add_argument("--allow-failed", dest="allow_failed", action="store_true")
     return parser
 
 
@@ -87,9 +92,11 @@ def main(argv: list[str] | None = None) -> int:
             report, clean = refs_film(args.film, force=args.force)
         elif args.command == "pictures":
             report, clean = pictures_film(args.film, force=args.force, panel=args.panel_id)
+        elif args.command == "book":
+            report, clean = book_film(args.film, force=args.force, allow_failed=args.allow_failed)
         else:
             return 2
-    except (FileNotFoundError, CanvasInputError, RefsInputError, PicturesInputError) as exc:
+    except (FileNotFoundError, CanvasInputError, RefsInputError, PicturesInputError, BookInputError) as exc:
         error = Report("VDLC")
         error.add("fail", "input", str(exc))
         error.emit()

@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import yaml
@@ -266,3 +267,32 @@ def test_existing_suite_unchanged():
         assert line in requirements
     text = WORKFLOW.read_text(encoding="utf-8")
     assert "sdlc.yml" not in text and "ly2xxx/.github" not in text
+
+
+def _gate_runs(condition: str, result: str, start: str) -> bool:
+    """Evaluate a gate's `if:` for one upstream result and start value (resolve succeeded)."""
+    expr = condition.removeprefix("${{").removesuffix("}}").strip()
+    expr = expr.replace("!cancelled()", "True").replace("needs.resolve.result == 'success'", "True")
+    expr = expr.replace("&&", " and ").replace("||", " or ")
+    expr = re.sub(r"needs\.[\w-]+\.result", repr(result), expr)
+    expr = expr.replace("needs.resolve.outputs.start", repr(start))
+    return bool(eval(expr))  # noqa: S307 - our own workflow text, built from == / != / and / or only
+
+
+def test_gates_never_resume_after_a_failed_stage():
+    jobs = load_workflow()["jobs"]
+    gates = {"review-canvas": "canvas", "review-script": "script", "review-refs": "refs", "book": "pictures"}
+    order = ["canvas", "script", "refs", "pictures", "book"]
+    for gate, stage in gates.items():
+        condition = jobs[gate]["if"]
+        for start in ["auto", *order]:
+            assert _gate_runs(condition, "success", start)
+            assert not _gate_runs(condition, "failure", start)
+            stage_skipped_by_start = start != "auto" and order.index(start) > order.index(stage)
+            assert _gate_runs(condition, "skipped", start) is stage_skipped_by_start, (gate, start)
+
+
+def test_issue_runs_only_when_opened_or_labelled_vdlc():
+    _, resolve = jobs_by_name(load_workflow())["resolve"]
+    assert "github.event.action == 'opened'" in resolve["if"]
+    assert "github.event.label.name == 'vdlc'" in resolve["if"]

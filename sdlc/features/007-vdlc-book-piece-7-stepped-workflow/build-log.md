@@ -44,3 +44,16 @@ Deviations:
 - The pull request step looks for an open pull request with `gh pr list --head vdlc/<film> --state open` instead of `gh pr view`, which also finds merged or closed ones and would stop a second book from opening a new pull request. Its body names the PDF, the artifact and `book.json`.
 - The thumbnail step runs with `if: !cancelled()`, so the summary shows the pictures that were drawn even when some panels failed.
 - `test_existing_suite_unchanged` checks that `requirements.txt` still lists the three dependencies and that the workflow does not call the sdlc workflows or `ly2xxx/.github`; the plan's "no frozen path in any target list" cannot be read from a test.
+
+## Phase 3 fix: gates never resume a failed run
+
+Status: passed. Files changed: .github/workflows/vdlc-github-book.yml, tests/test_workflow.py.
+
+Fixes two problems the pipeline's Ollama review (PR 48) found. A gate (and the book stage) accepted any skipped stage, so after a failed stage the next gate ran and approving it carried on to the pull request; now a skipped stage only counts when `start` skipped it on purpose. And adding any label to an issue already labelled `vdlc` started a new paid run; now an issue starts a run only when it is opened with the label or when the `vdlc` label itself is added.
+
+Commands:
+- `python3 ../.github/actions/sdlc-stage/sdlc_stage.py verify --test-command 'python -m pytest -q' --feature 007-vdlc-book-piece-7-stepped-workflow --phase 3 --full` → Result: PASSED (whole suite 199 passed).
+- `actionlint 1.7.7 -shellcheck= .github/workflows/vdlc-github-book.yml` → no findings.
+
+Deviations:
+- New tests `test_gates_never_resume_after_a_failed_stage` (evaluates each gate's `if:` for every start value and stage result) and `test_issue_runs_only_when_opened_or_labelled_vdlc`.

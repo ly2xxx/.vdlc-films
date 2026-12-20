@@ -6,7 +6,9 @@ name: VDLC Picture Book
 # then commits its outputs to the branch vdlc/<film>.
 #
 # Start it: Run workflow with a film folder name, or open an issue labelled "vdlc"
-# whose body has a line "film: <folder>".
+# whose body has a line "film: <folder>" (or add the label later).
+# A gate (✋) runs only when its stage passed or `start` skipped that stage on purpose,
+# so approving a gate never resumes a run whose stage failed.
 #
 # One-time setup (Settings):
 #   Secrets: OLLAMA_API_KEY (text and vision), GEMINI_API_KEY (reference sheets and pictures).
@@ -55,7 +57,8 @@ jobs:
     runs-on: ubuntu-latest
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (contains(github.event.issue.labels.*.name, 'vdlc') &&
+      ((github.event.action == 'opened' || github.event.label.name == 'vdlc') &&
+       contains(github.event.issue.labels.*.name, 'vdlc') &&
        contains(github.event.issue.body, 'film:'))
     outputs:
       film: ${{ steps.resolve.outputs.film }}
@@ -174,7 +177,7 @@ jobs:
     needs: [resolve, canvas]
     runs-on: ubuntu-latest
     environment: vdlc-review
-    if: ${{ !cancelled() && needs.resolve.result == 'success' && (needs.canvas.result == 'success' || needs.canvas.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && (needs.canvas.result == 'success' || (needs.canvas.result == 'skipped' && needs.resolve.outputs.start != 'auto' && needs.resolve.outputs.start != 'canvas')) }}
     concurrency:
       group: vdlc-${{ needs.resolve.outputs.film }}
       cancel-in-progress: false
@@ -229,7 +232,7 @@ jobs:
     needs: [resolve, script]
     runs-on: ubuntu-latest
     environment: vdlc-review
-    if: ${{ !cancelled() && needs.resolve.result == 'success' && (needs.script.result == 'success' || needs.script.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && (needs.script.result == 'success' || (needs.script.result == 'skipped' && (needs.resolve.outputs.start == 'refs' || needs.resolve.outputs.start == 'pictures' || needs.resolve.outputs.start == 'book'))) }}
     concurrency:
       group: vdlc-${{ needs.resolve.outputs.film }}
       cancel-in-progress: false
@@ -284,7 +287,7 @@ jobs:
     needs: [resolve, refs]
     runs-on: ubuntu-latest
     environment: vdlc-review
-    if: ${{ !cancelled() && needs.resolve.result == 'success' && (needs.refs.result == 'success' || needs.refs.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && (needs.refs.result == 'success' || (needs.refs.result == 'skipped' && (needs.resolve.outputs.start == 'pictures' || needs.resolve.outputs.start == 'book'))) }}
     concurrency:
       group: vdlc-${{ needs.resolve.outputs.film }}
       cancel-in-progress: false
@@ -352,7 +355,7 @@ jobs:
     name: 5 · Book PDF
     needs: [resolve, pictures]
     runs-on: ubuntu-latest
-    if: ${{ !cancelled() && needs.resolve.result == 'success' && (needs.pictures.result == 'success' || needs.pictures.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && (needs.pictures.result == 'success' || (needs.pictures.result == 'skipped' && needs.resolve.outputs.start == 'book')) }}
     concurrency:
       group: vdlc-${{ needs.resolve.outputs.film }}
       cancel-in-progress: false

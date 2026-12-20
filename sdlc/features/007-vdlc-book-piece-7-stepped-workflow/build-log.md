@@ -57,3 +57,17 @@ Commands:
 
 Deviations:
 - New tests `test_gates_never_resume_after_a_failed_stage` (evaluates each gate's `if:` for every start value and stage result) and `test_issue_runs_only_when_opened_or_labelled_vdlc`.
+
+## Phase 3 fix 2: a rejected gate cannot be bypassed
+
+Status: passed. Files changed: .github/workflows/vdlc-github-book.yml, tests/test_workflow.py.
+
+The re-verified review (PR 48) found that with `start` set to a later stage, a gate that a reviewer rejected was skipped over by the next gate. Each gate that accepts a start-skipped stage (and the book stage) now also needs the previous gate to have passed, and lists it in `needs`. The test now simulates the whole job chain for every `start` value and every job failing, and checks that nothing after a failed stage or rejected gate runs; it fails on the previous workflow.
+
+Commands:
+- `python3 ../.github/actions/sdlc-stage/sdlc_stage.py verify --test-command 'python -m pytest -q' --feature 007-vdlc-book-piece-7-stepped-workflow --phase 3 --full` → Result: PASSED (whole suite 199 passed).
+- `actionlint 1.7.7 -shellcheck= .github/workflows/vdlc-github-book.yml` → no findings.
+
+Deviations:
+- `test_gates_never_resume_after_a_failed_stage` became `test_gates_never_resume_after_a_failed_stage_or_gate` (whole-chain simulation).
+- Left as is, by choice: `resolve` for issue runs uses `vdlc-<issue number>` (the film is not known before `resolve`), so two issues for the same film opened at once could race to create `vdlc/<film>`.

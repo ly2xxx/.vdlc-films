@@ -92,3 +92,76 @@ def test_variable_defaults_match_config(monkeypatch):
     assert f"'{cfg.text_model}'" in env["VDLC_TEXT_MODEL"]
     assert f"'{cfg.vision_model}'" in env["VDLC_VISION_MODEL"]
     assert f"'{cfg.image_model}'" in env["VDLC_IMAGE_MODEL"]
+
+
+FILM_EXPR = "${{ needs.resolve.outputs.film }}"
+FORCE_EXPR = "needs.resolve.outputs.force == 'true' && '--force' || ''"
+STAGES = {
+    "1 · Canvas from the sketch": "canvas",
+    "2 · Ollama writes the script": "script",
+    "3 · Reference sheets": "refs",
+}
+REVIEWS = {"✋ Review canvas": "canvas", "✋ Review script": "script", "✋ Review sheets": "refs"}
+
+
+def _runs(job: dict) -> list[str]:
+    return [step.get("run", "") for step in job["steps"]]
+
+
+def test_stage_and_review_names_present():
+    assert set(STAGES) | set(REVIEWS) <= set(jobs_by_name(load_workflow()))
+
+
+def test_needs_chain_through_review_sheets():
+    jobs = load_workflow()["jobs"]
+    chain = ["resolve", "canvas", "review-canvas", "script", "review-script", "refs", "review-refs"]
+    for previous, current in zip(chain, chain[1:]):
+        assert previous in needs_of(jobs[current])
+        # GitHub only exposes needs.<id> for direct dependencies, so every job lists resolve.
+        assert "resolve" in needs_of(jobs[current])
+
+
+def test_review_jobs_use_vdlc_review_environment():
+    jobs = jobs_by_name(load_workflow())
+    for name in REVIEWS:
+        assert jobs[name][1]["environment"] == "vdlc-review"
+
+
+def test_stage_commands_install_and_force():
+    jobs = jobs_by_name(load_workflow())
+    for name, command in STAGES.items():
+        runs = _runs(jobs[name][1])
+        install = next(i for i, run in enumerate(runs) if "pip install -r requirements.txt" in run)
+        call = next(i for i, run in enumerate(runs) if f'python -m vdlc {command} "films/{FILM_EXPR}"' in run)
+        assert install < call
+        assert FORCE_EXPR in runs[call]
+
+
+def test_stage_checkout_and_commit_push():
+    jobs = jobs_by_name(load_workflow())
+    for name in STAGES:
+        job = jobs[name][1]
+        checkout = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/checkout"))
+        assert checkout["with"]["ref"] == f"vdlc/{FILM_EXPR}"
+        commit = next(run for run in _runs(job) if "git commit" in run)
+        assert 'git add -A "films/$FILM" cards' in commit
+        assert 'git push origin "HEAD:vdlc/$FILM"' in commit
+
+
+def test_start_skip_conditions_and_review_skip_tolerance():
+    jobs = load_workflow()["jobs"]
+    assert "needs.resolve.outputs.start == 'auto'" in jobs["canvas"]["if"]
+    assert "needs.resolve.outputs.start == 'canvas'" in jobs["canvas"]["if"]
+    for value in ("refs", "pictures", "book"):
+        assert f"needs.resolve.outputs.start != '{value}'" in jobs["script"]["if"]
+    for value in ("pictures", "book"):
+        assert f"needs.resolve.outputs.start != '{value}'" in jobs["refs"]["if"]
+    for review, stage in (("review-canvas", "canvas"), ("review-script", "script"), ("review-refs", "refs")):
+        assert "!cancelled()" in jobs[review]["if"]
+        assert f"needs.{stage}.result == 'skipped'" in jobs[review]["if"]
+
+
+def test_concurrency_groups_for_stage_jobs():
+    jobs = jobs_by_name(load_workflow())
+    for name in [*STAGES, *REVIEWS]:
+        assert jobs[name][1]["concurrency"]["group"] == f"vdlc-{FILM_EXPR}"

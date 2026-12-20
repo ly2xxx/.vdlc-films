@@ -18,3 +18,17 @@ Commands: `python -m pytest tests/test_refs.py -v` → 25 passed (phase check ex
 
 Deviations: `selected_ids` returns `(character_ids, prop_ids)`, so the sketch rows list characters then props, item = the card id.
 
+## Phase 3: Sketch pictures and gemini backend marker
+
+Status: passed. Files: `vdlc/pictures.py`, `tests/test_pictures.py`.
+
+In sketch mode `pictures_film` hands off to `_pictures_sketch`, which copies each panel's scene sketch crop to `book/pictures/<panel-id>.jpg` (RGB, JPEG q85, longer side at most 1536 px, never upscaled) with no model call, keeps existing pictures and their previous check, and fails a panel whose scene has no sketch. Gemini-mode entries now carry `"backend": "gemini"`.
+
+Commands: `python -m pytest tests/test_pictures.py -v` → 34 passed (phase check exit 0).
+
+Deviations:
+- The crop path in the report row is relative to `film.root` after `resolve()` (`films/001-walter-dad/sketches/s2a-commute.jpg`); relative to the cwd without resolving it kept the `scenes/../` segment, which is not the repo-relative path the spec asks for.
+- The two Gemini-mode blocked-term entries built in `pictures_film` also get `"backend": "gemini"` (spec behaviour 27: every Gemini entry).
+- `_save_sketch_jpeg` converts inside the `with` block and saves after it; same result as the plan's code.
+- Added `test_pictures_sketch_scales_down_large_crop` (3000x1000 → 1536x512) and updated the exact Gemini entry in `test_vision_pass_first_time_writes_checks_and_exit_0` to include the backend, as the plan asks.
+

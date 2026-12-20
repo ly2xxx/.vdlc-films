@@ -234,7 +234,8 @@ def test_vision_pass_first_time_writes_checks_and_exit_0(vault, monkeypatch, cap
     assert main(["pictures", FILM]) == 0
     assert gen.call_count == 1
     assert _checks(vault) == {"p1": {"scores": {"face": 8, "prop": 9, "style": 7, "story": 10},
-                                     "issues": [], "attempts": 1, "passed": True}}
+                                     "issues": [], "attempts": 1, "passed": True,
+                                     "backend": "gemini"}}
     assert "panel p1" in capsys.readouterr().out
     assert chat.calls[0]["images"]
 
@@ -373,3 +374,136 @@ def test_no_panels_writes_empty_checks_and_exits_0(vault, monkeypatch, capsys):
     assert _checks(vault) == {}
     assert gen.call_count == 0 and chat.call_count == 0
     assert "panel" not in capsys.readouterr().out
+
+
+from vdlc.pictures import _existing_entry, _failed_sketch_entry, _sketch_entry
+
+SKETCH = "films/001-walter-dad/sketches/s2a-commute.jpg"
+
+
+def _sketch_mode(monkeypatch):
+    monkeypatch.setenv("VDLC_IMAGE_BACKEND", "sketch")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+
+def _write_checks_file(vault, data):
+    path = vault / FILM / "book/checks.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_pictures_sketch_writes_rgb_jpeg_and_sketch_entry(vault, monkeypatch):
+    _sketch_mode(monkeypatch)
+    monkeypatch.setenv("VDLC_MAX_IMAGES", "0")
+    _write_script(vault, ("2A", [_panel("2A-p1"), _panel("2A-p2")]))
+    gen, chat = _fakes(monkeypatch)
+    source = vault / SKETCH
+    before = source.read_bytes()
+    report, clean = pictures_film(FILM)
+    assert clean is True
+    for pid in ("2A-p1", "2A-p2"):
+        with Image.open(_pictures(vault) / f"{pid}.jpg") as image:
+            assert image.mode == "RGB"
+            assert max(image.size) <= 1536
+            with Image.open(source) as original:
+                assert image.size == original.size
+    assert source.read_bytes() == before
+    assert _checks(vault) == {"2A-p1": _sketch_entry(), "2A-p2": _sketch_entry()}
+    assert gen.call_count == 0 and chat.call_count == 0
+    assert report.rows[0].item == "backend" and report.rows[0].status == "warn"
+    assert report.rows[1].note == f"sketch draft from {SKETCH}"
+
+
+def test_pictures_sketch_scales_down_large_crop(vault, monkeypatch):
+    _sketch_mode(monkeypatch)
+    Image.new("RGB", (3000, 1000), (1, 2, 3)).save(vault / SKETCH, format="JPEG")
+    _write_script(vault, ("2A", [_panel("2A-p1")]))
+    _fakes(monkeypatch)
+    pictures_film(FILM)
+    with Image.open(_pictures(vault) / "2A-p1.jpg") as image:
+        assert image.size == (1536, 512)
+
+
+def test_pictures_sketch_keeps_existing_picture_and_previous_check(vault, monkeypatch):
+    _sketch_mode(monkeypatch)
+    _write_script(vault, ("2A", [_panel("2A-p1")]))
+    target = _pictures(vault) / "2A-p1.jpg"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(_jpeg())
+    previous = {"scores": {"face": 9}, "issues": [], "attempts": 1, "passed": True, "backend": "gemini"}
+    _write_checks_file(vault, {"2A-p1": previous})
+    _fakes(monkeypatch)
+    _, clean = pictures_film(FILM)
+    assert clean is True
+    assert target.read_bytes() == _jpeg()
+    assert _checks(vault)["2A-p1"] == previous
+
+
+def test_pictures_sketch_kept_picture_without_check_gets_existing_backend(vault, monkeypatch):
+    _sketch_mode(monkeypatch)
+    _write_script(vault, ("2A", [_panel("2A-p1")]))
+    target = _pictures(vault) / "2A-p1.jpg"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(_jpeg())
+    _fakes(monkeypatch)
+    pictures_film(FILM)
+    assert target.read_bytes() == _jpeg()
+    assert _checks(vault)["2A-p1"] == _existing_entry()
+
+
+@pytest.mark.parametrize("kwargs", [{"force": True}, {"panel": "2A-p1"}])
+def test_pictures_sketch_force_and_panel_regenerate(vault, monkeypatch, kwargs):
+    _sketch_mode(monkeypatch)
+    _write_script(vault, ("2A", [_panel("2A-p1")]))
+    target = _pictures(vault) / "2A-p1.jpg"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(_jpeg())
+    _write_checks_file(vault, {"2A-p1": {"scores": {}, "issues": [], "attempts": 1, "passed": True}})
+    _fakes(monkeypatch)
+    pictures_film(FILM, **kwargs)
+    assert target.read_bytes() != _jpeg()
+    assert _checks(vault)["2A-p1"] == _sketch_entry()
+
+
+def test_pictures_sketch_missing_sketch_exits_1(vault, monkeypatch, capsys):
+    _sketch_mode(monkeypatch)
+    (vault / SKETCH).unlink()
+    _write_script(vault, ("2A", [_panel("2A-p1")]))
+    _fakes(monkeypatch)
+    assert main(["pictures", FILM]) == 1
+    out = capsys.readouterr().out
+    assert "| fail |" in out and "no sketch for scene 2A" in out
+    assert _checks(vault)["2A-p1"] == _failed_sketch_entry("2A")
+
+
+def test_pictures_sketch_no_panels_writes_empty_checks(vault, monkeypatch):
+    _sketch_mode(monkeypatch)
+    _write_script(vault, ("2A", []))
+    _fakes(monkeypatch)
+    _, clean = pictures_film(FILM)
+    assert clean is True
+    assert _checks(vault) == {}
+
+
+def test_pictures_gemini_entries_gain_backend(vault, monkeypatch):
+    _write_script(vault, ("1", [_panel("p1"), _panel("p2")]))
+    _fakes(monkeypatch)
+    pictures_film(FILM)
+    checks = _checks(vault)
+    assert checks and all(entry["backend"] == "gemini" for entry in checks.values())
+
+
+def test_pictures_bad_backend_main_exits_2(vault, capsys, monkeypatch):
+    monkeypatch.setenv("VDLC_IMAGE_BACKEND", "wat")
+    _write_script(vault, ("1", [_panel("p1")]))
+    assert main(["pictures", FILM]) == 2
+    out = capsys.readouterr().out
+    assert "| fail |" in out and "input" in out and "VDLC_IMAGE_BACKEND" in out
+
+
+def test_pictures_gemini_without_key_main_exits_2(vault, capsys, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("VDLC_IMAGE_BACKEND", "gemini")
+    _write_script(vault, ("1", [_panel("p1")]))
+    assert main(["pictures", FILM]) == 2
+    assert "GEMINI_API_KEY" in capsys.readouterr().out

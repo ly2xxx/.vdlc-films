@@ -362,8 +362,10 @@ def _record_draw_text(monkeypatch):
     original = vdlc.book._draw_text
 
     def recording(c, text, x, y, font_size=11, *args, **kwargs):
-        calls.append({"text": text, "x": x, "y": y, "font_size": font_size})
-        return original(c, text, x, y, font_size, *args, **kwargs)
+        returned_y = original(c, text, x, y, font_size, *args, **kwargs)
+        calls.append({"text": text, "x": x, "y": y, "font_size": font_size,
+                      "leading": kwargs.get("leading", 14), "returned": returned_y})
+        return returned_y
 
     monkeypatch.setattr(vdlc.book, "_draw_text", recording)
     return calls
@@ -387,7 +389,8 @@ def test_manifest_backend_sketch_and_draft_line(vault, monkeypatch):
     assert len(rows) == 1 and rows[0].status == "warn" and rows[0].note == "sketch"
     draft = [call for call in calls if call["text"] == DRAFT_LINE]
     assert len(draft) == 1
-    assert draft[0]["font_size"] == 11 and draft[0]["y"] == A5[1] - 180
+    logline_call = next(call for call in calls if call["text"] == "A logline.")
+    assert draft[0]["font_size"] == 11 and draft[0]["y"] == logline_call["returned"] - 12
 
 
 def test_manifest_backend_mixed_and_draft_line(vault, monkeypatch):
@@ -399,7 +402,9 @@ def test_manifest_backend_mixed_and_draft_line(vault, monkeypatch):
     assert clean is True
     assert _manifest(film)["backend"] == "mixed"
     assert [row.note for row in _backend_rows(report)] == ["mixed"]
-    assert any(call["text"] == DRAFT_LINE for call in calls)
+    draft = [call for call in calls if call["text"] == DRAFT_LINE]
+    logline_call = next(call for call in calls if call["text"] == "A logline.")
+    assert len(draft) == 1 and draft[0]["y"] == logline_call["returned"] - 12
 
 
 def test_manifest_backend_missing_counts_as_gemini(vault, monkeypatch):
@@ -563,3 +568,95 @@ def test_manifest_pdf_outside_book_folder_is_never_deleted(vault):
     assert clean is True
     assert outside.read_bytes() == b"keep"
     assert (film / "book/test-film.pdf").is_file()
+
+
+from vdlc.book import _font_for, _write_pdf
+
+
+def test_title_page_draw_text_layout(vault, monkeypatch):
+    film = _film(vault)
+    calls = _record_draw_text(monkeypatch)
+    title = "W" * 120
+    logline = "W" * 80
+    pdf_bytes, overflow = _write_pdf(title, logline, {"backend": "sketch", "pages": []}, film)
+    assert pdf_bytes.startswith(b"%PDF")
+    title_call, logline_call, draft_call = calls
+    assert title_call["text"] == title and logline_call["text"] == logline and draft_call["text"] == DRAFT_LINE
+    assert title_call["x"] == 36 and title_call["y"] == A5[1] - 120
+    assert title_call["font_size"] == 24 and title_call["leading"] == 28
+    assert len(_wrap(title, _font_for(title), 24, 348)) > 1
+    assert len(_wrap(logline, _font_for(logline), 12, 348)) == 3
+    assert logline_call["y"] == title_call["returned"] - 10
+    assert draft_call["y"] == logline_call["returned"] - 12
+    for call in (logline_call, draft_call):
+        assert call["y"] not in (A5[1] - 150, A5[1] - 180)
+    assert title_call["returned"] + 28 >= 36
+    assert logline_call["returned"] + 15 >= 36
+    assert draft_call["returned"] + 14 >= 36
+    assert "title" not in overflow
+
+
+def test_one_line_title_page_positions(vault, monkeypatch):
+    film = _film(vault)
+    calls = _record_draw_text(monkeypatch)
+    _write_pdf("Title", "Logline", {"backend": "sketch", "pages": []}, film)
+    assert [call["y"] for call in calls] == [A5[1] - 120, A5[1] - 158, A5[1] - 185]
+
+
+def test_gemini_title_page_has_no_draft_line(vault, monkeypatch):
+    film = _film(vault)
+    calls = _record_draw_text(monkeypatch)
+    _write_pdf("Title", "Logline", {"backend": "gemini", "pages": []}, film)
+    assert not any(call["text"] == DRAFT_LINE for call in calls)
+
+
+def test_write_pdf_returns_title_and_panel_overflow(vault, monkeypatch):
+    film = _film(vault)
+    monkeypatch.setattr(vdlc.book, "_draw_text", lambda *args, **kwargs: 0.0)
+    manifest = {"backend": "gemini",
+                "pages": [{"panel": "p1", "picture": "", "narration": "N", "dialogue": []}]}
+    _, overflow = _write_pdf("Title", "Logline", manifest, film)
+    assert overflow == ["title", "p1"]
+
+
+def test_book_film_adds_layout_warnings(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film)
+    _, clean_without = book_film(FILM, force=True)
+    monkeypatch.setattr(vdlc.book, "_write_pdf", lambda *args: (b"%PDF-1.4\n", ["title", "p1"]))
+    report, clean = book_film(FILM, force=True)
+    assert clean is clean_without is True
+    layout = [row for row in report.rows if row.item.endswith("layout")]
+    assert [(row.status, row.item, row.note) for row in layout] == [
+        ("warn", "title page layout", "text runs past the bottom margin"),
+        ("warn", "panel p1 layout", "text runs past the bottom margin"),
+    ]
+
+
+def _long_dialogue_script(film):
+    panel = _panel("p1")
+    panel["dialogue"] = [{"speaker": "Dad", "line": f"Line number {n} of a long talk",
+                          "gloss": f"gloss {n}"} for n in range(60)]
+    _write_script(film, [_scene(panel)])
+
+
+def test_panel_overflow_warns_and_exits_0(vault, capsys):
+    film = _film(vault)
+    _valid_book(film, panels=("p1",))
+    _long_dialogue_script(film)
+    assert main(["book", str(film), "--force"]) == 0
+    out = capsys.readouterr().out
+    assert "panel p1 layout" in out and "text runs past the bottom margin" in out
+    report, clean = book_film(FILM, force=True)
+    assert clean is True
+    rows = _rows(report, "panel p1 layout")
+    assert len(rows) == 1 and rows[0].status == "warn"
+    assert rows[0].note == "text runs past the bottom margin"
+
+
+def test_short_panel_has_no_layout_warning(vault):
+    film = _film(vault)
+    _valid_book(film)
+    report, clean = book_film(FILM)
+    assert clean is True
+    assert not any(row.item.endswith("layout") for row in report.rows)

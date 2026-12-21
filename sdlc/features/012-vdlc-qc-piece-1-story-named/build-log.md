@@ -26,3 +26,19 @@ Deviations:
 - The manifest read is a helper, `_previous_pdf_name(json_path)`, which also accepts only a plain `*.pdf` file name (no `/`, `..`). A hand-edited `book.json` naming `../x.pdf` would otherwise make the cleanup delete a file outside `book/`; the design's rules keep files inside the repo. Extra test: `test_manifest_pdf_outside_book_folder_is_never_deleted`.
 - `_outputs` falls back to `<film name>.pdf` when `script.json` is missing or malformed, instead of raising: the bad-script tests call it to assert nothing was written.
 - `test_skip_when_both_outputs_exist` now writes a valid book and a manifest naming `test-film.pdf` (the old version deleted `script.json`; the slug now needs the title). The row-lookup helper `_rows(report, item)` follows `_backend_rows`.
+
+## Phase 3: Lay out title text and report overflow
+
+Status: done. Files changed: `vdlc/book.py`, `tests/test_book.py`.
+
+`_write_pdf` now returns `(pdf_bytes, overflow)`: the title wraps at 24 pt from `height - 120`, the logline starts 10 pt below the `y` the title's `_draw_text` returned and the draft line 12 pt below the logline's, and every text call goes through `draw_checked`, which records the page label when the last baseline falls below `margin`. `book_film` adds one `warn` row per overflow label ("title page layout" / "panel <id> layout", "text runs past the bottom margin") without changing the result.
+
+Commands:
+- `python -m pytest tests/test_book.py -v`: 53 passed.
+- `sdlc_stage.py verify --test-command "python -m pytest -q" --feature 012-vdlc-qc-piece-1-story-named --phase 3`: exit 0.
+- Manual check: rebuilt films 002 and 003 from `ly2xxx/yang_film_studio` (`vdlc/<film>` branches) with this engine and rendered page 1 with pymupdf: the wrapped title, logline and draft line no longer overlap; files are `the-field-snail.pdf` and `how-the-f-ck-has-the-banking-job-changed.pdf`; no layout warnings.
+
+Deviations:
+- `draw_checked` takes a `max_width` argument (default `text_width`) so the gloss keeps its current `text_width - 12`, as the plan's "preserve the current arguments" requires; the plan's helper fixed `max_width=text_width`.
+- `_draw_text` is called with `font_size` as a keyword, and `_record_draw_text` records `leading` and `returned` from that call.
+- Extra tests: `test_one_line_title_page_positions` (title, logline, draft at `height - 120`, `- 158`, `- 185`, as the design states) and `test_short_panel_has_no_layout_warning`.

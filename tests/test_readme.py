@@ -101,3 +101,9 @@ def test_engine_and_content_section():
     assert "`engine_ref`" in section and "secrets: inherit" in section
     assert "content" in _section("One-time setup")
     assert (ROOT / "templates/vdlc-book.yml").exists()
+
+
+def test_engine_holds_no_studio_content():
+    assert not (ROOT / "films").exists() and not (ROOT / "cards").exists()
+    assert (ROOT / "tests/fixtures/studio/films/001-walter-dad/story.canvas").exists()
+    assert "tests/fixtures/studio/" in _section("Obsidian vault")

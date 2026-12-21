@@ -361,7 +361,7 @@ def _run_resolve(tmp_path, *, event_name, issue_body="", inputs=None, gemini_key
     if gemini_key is not None:
         env["GEMINI_API_KEY"] = gemini_key
     result = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", script], env=env, text=True,
-                            capture_output=True, cwd=ROOT)
+                            capture_output=True, cwd=ROOT / "tests/fixtures/studio")
     outputs = {}
     if output.exists():
         for line in output.read_text(encoding="utf-8").splitlines():

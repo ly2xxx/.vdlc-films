@@ -102,6 +102,23 @@ def validate_scene_links(scene: Scene, film: Film) -> None:
     scene_cards(scene, film)
 
 
+def story_action(action: str) -> str:
+    """The scene's Action without [guess: …] markers or the "Card ids for this scene" line."""
+    cleaned = re.sub(r" ?\[guess:[^\]]*\]", "", action)
+    lines = []
+    for line in cleaned.splitlines(keepends=True):
+        if re.match(r"^\s*(?:-|\*|1\.)\s*Card ids for this scene\b", line):
+            continue
+        lines.append(line)
+    return "".join(lines)
+
+
+NARRATION_RULE = (
+    "Narration tells only the story: never mention the notebook, the sketch, labels, guesses or open "
+    "questions, and never use quotation marks."
+)
+
+
 def scene_prompt(scene: Scene, film: Film, title: str, logline: str, previous_panels: list[dict]) -> str:
     cards = scene_cards(scene, film)
     card_text = "\n\n".join(f"{card.type} card {card.id} prompt text:\n{card.prompt_text}" for card in cards)
@@ -110,7 +127,7 @@ def scene_prompt(scene: Scene, film: Film, title: str, logline: str, previous_pa
         f"You are writing one scene of a picture book for the short film \"{title}\".",
         f"Logline: {logline}",
         f"Scene {scene.scene}: {scene.title} (layer: {scene.layer})",
-        f"Action:\n{scene.action}",
+        f"Action:\n{story_action(scene.action)}",
         f"Dialogue:\n{scene.dialogue}",
         f"Cards linked to this scene:\n{card_text}",
         "Previous scene's panels:\n" + json.dumps(previous_panels, ensure_ascii=False, indent=2),
@@ -126,7 +143,7 @@ def scene_prompt(scene: Scene, film: Film, title: str, logline: str, previous_pa
         "characters lists character card ids in the panel; props lists {id, form} for prop card ids in the panel. "
         + SHOT_RULE,
     ]
-    return "\n\n".join(parts)
+    return "\n\n".join(parts) + "\n" + NARRATION_RULE
 
 
 def validate_static_prompts(film: Film, terms: list[str]) -> None:

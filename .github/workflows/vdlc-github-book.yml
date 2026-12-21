@@ -506,6 +506,11 @@ jobs:
         run: python -m vdlc book "films/${{ needs.resolve.outputs.film }}" ${{ needs.resolve.outputs.force == 'true' && '--force' || '' }}
         env:
           PYTHONPATH: ${{ github.workspace }}/.vdlc-engine
+      - name: Write author questions
+        id: questions
+        run: python -m vdlc questions "films/${{ needs.resolve.outputs.film }}"
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.vdlc-engine
       - name: Commit and push
         id: commit
         if: ${{ !cancelled() }}
@@ -681,6 +686,11 @@ jobs:
           esac
           if [ -n "$QC_NOTE" ]; then
             PR_BODY="$(printf '%s\n\n%s' "$QC_NOTE" "$PR_BODY")"
+          fi
+          OPEN=$(grep -cE '^Answer:[[:space:]]*$' "films/$FILM/questions.md" 2>/dev/null || true)
+          OPEN=${OPEN:-0}
+          if [ "$OPEN" -gt 0 ]; then
+            PR_BODY="$(printf '%s\n\n%s' "$PR_BODY" "Questions for the author: $OPEN open in films/$FILM/questions.md.")"
           fi
           open="$(gh pr list --head "vdlc/$FILM" --base main --state open --json number --jq 'length')"
           if [ "$open" != "0" ]; then

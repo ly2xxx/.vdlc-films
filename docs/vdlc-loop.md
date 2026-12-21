@@ -120,6 +120,16 @@ Read from the code on Dec 21, 2026 (main at 5fb22e7). Use these exactly.
   Rows: `ok shots "exists"`, `ok shots "<n> shots, <t> s"` (Ollama or zero
   panels) or `warn shots "<reason>; default plan"` alone. CLI
   `shots [--force]`. README Outputs bullet. 559 tests.
+- Piece 5 (PR 156, feature 022): `vdlc/animatic.py` with `FPS`, `WHITE_FRAME`,
+  `AnimaticInputError(ValueError)`, `zoom_expr(move, n)` (n as a number;
+  `pan-left`/`pan-right`), `srt`, `segment_command` (named, quoted zoompan
+  options), `concat_command` and `animatic_film(film_path, force=False,
+  run=subprocess.run)`; frame = `book/illustrations/<panel>.svg`, else
+  `book/pictures/<panel>.jpg`, else white; slug from `script.json`'s title. CLI
+  `animatic [--force]`. Workflow job `animatic` "7 · Silent animatic" (shots,
+  animatic, artifact `animatic`, commit `shots.json`); `pull-request` is
+  "8 · ✋ Open the pull request" and still runs when job 7 fails. README stages,
+  Outputs and local commands. 594 tests.
 
 ## Piece 1: Author questions file
 

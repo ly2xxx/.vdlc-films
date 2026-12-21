@@ -23,7 +23,7 @@ Deviations from the plan: the tests share two small helpers, `_two_records` and 
 Commands and results:
 
 - `python -m pytest tests/test_canvas.py -v` (the phase's Verify block): 32 passed.
-- With phase 1's `vdlc/canvas.py` and the new tests: 4 failed, 28 passed, so the new tests depend on this phase's change.
+- With phase 1's `vdlc/canvas.py` and the new tests: 5 failed, 27 passed, so the new tests depend on this phase's change.
 - `sdlc_stage.py verify --test-command "python -m pytest -q" --feature 011-vdlc-canvas-py-keep-the-vision --phase 2 --full`: exit 0; scope inside the targets, no frozen file touched, contract matches the tag, whole suite 290 passed, the Verify blocks of phases 1 and 2 passed.
 
 Deviations from the plan: the tests share small helpers (`_replying`, `_generated_canvas`, `_two_sources`, `_without`, `_one_scene`) instead of repeating the setup in each test. In the two-page tests each page's reply carries one of the two scenes, so the pages don't write the same scene twice. The asserted values are the plan's.

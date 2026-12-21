@@ -101,6 +101,12 @@ Read from the code on Dec 21, 2026 (main at 4c50211). Use these exactly.
   page in a local `finish_page`; `book_film` adds layout warn rows after the
   overflow rows. README's Quality control section has a **Book layout**
   paragraph. 363 tests.
+- Piece 2 (PR 118, feature 017): `vdlc/lint.py` with `PLANNING_PHRASES` and
+  `planning_notes(text)`. `vdlc/script.py`: `story_action(action)`,
+  `NARRATION_RULE` at the end of `scene_prompt`, `MAX_REWRITES = 2` and
+  `_flagged(panels)`; `script_film` asks for rewrites and adds
+  `panel <id> narration` warn rows. `book_film` adds the same rows after the
+  layout rows. README has a **Narration planning notes** paragraph. 403 tests.
 
 ## Piece 1: Layout check in the book stage
 

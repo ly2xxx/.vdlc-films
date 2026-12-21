@@ -418,3 +418,19 @@ def test_book_gemini_without_key_main_exits_2(vault, capsys, monkeypatch):
     _valid_book(_film(vault))
     assert main(["book", FILM]) == 2
     assert "GEMINI_API_KEY" in capsys.readouterr().out
+
+
+from vdlc.book import _manifest_backend
+
+
+def _script_with(*panel_ids):
+    return {"scenes": [{"scene": "1", "panels": [{"id": pid} for pid in panel_ids]}]}
+
+
+def test_manifest_backend_existing_counts_as_gemini():
+    assert _manifest_backend(_script_with("p1"), {"p1": {"backend": "existing"}}) == "gemini"
+
+
+def test_manifest_backend_existing_and_sketch_is_mixed():
+    checks = {"p1": {"backend": "existing"}, "p2": {"backend": "sketch"}}
+    assert _manifest_backend(_script_with("p1", "p2"), checks) == "mixed"

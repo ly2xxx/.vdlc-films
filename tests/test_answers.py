@@ -266,3 +266,54 @@ def test_answers_blocked_name_elsewhere_in_scene_does_not_block(vault):
     assert "Ben Stiller" in path.read_text(encoding="utf-8")
     assert _status(film, "q2") == "applied", _rows(report)
 
+
+def _note_q(scene="", file="", qid="note-1", question="Who is possessed?", answer="The sister.") -> Question:
+    return Question(qid, "note", scene, file, "", question, answer, "")
+
+
+def test_answers_note_appends_under_new_author_notes_section(vault):
+    film = _film(vault)
+    path = film / "scenes/s1-dinner.md"
+    before = path.read_text(encoding="utf-8")
+    _write_questions(film, [_note_q(file="scenes/s1-dinner.md")])
+    report, clean = answers_film(film)
+    after = path.read_text(encoding="utf-8")
+    assert clean is True
+    assert after.startswith(before.rstrip("\n"))
+    assert after.endswith("\n\n## Author notes\n- Who is possessed? The sister.\n")
+    assert _status(film, "note-1") == "applied"
+
+
+def test_answers_note_found_by_scene_id_without_file(vault):
+    film = _film(vault)
+    scene = next(s for s in load_film(film).scenes if s.path.name == "s1-dinner.md")
+    _write_questions(film, [_note_q(scene=scene.scene)])
+    answers_film(film)
+    assert "## Author notes\n- Who is possessed? The sister.\n" in scene.path.read_text(encoding="utf-8")
+    assert _status(film, "note-1") == "applied"
+
+
+def test_answers_note_appends_to_existing_author_notes_section(vault):
+    film = _film(vault)
+    path = film / "scenes/s1-dinner.md"
+    path.write_text(path.read_text(encoding="utf-8").rstrip("\n")
+                    + "\n\n## Author notes\n- old note\n\n## Later\nText.\n", encoding="utf-8")
+    _write_questions(film, [_note_q(file="scenes/s1-dinner.md")])
+    answers_film(film)
+    after = path.read_text(encoding="utf-8")
+    assert "## Author notes\n- old note\n- Who is possessed? The sister.\n\n## Later\nText.\n" in after
+
+
+@pytest.mark.parametrize("file", ["scenes/missing.md", "../../cards/rules/ip-blocklist.md"])
+def test_answers_note_missing_file_warns_and_leaves_status(vault, file):
+    film = _film(vault)
+    scenes_before = {p.name: p.read_text(encoding="utf-8") for p in (film / "scenes").glob("*.md")}
+    _write_questions(film, [_note_q(file=file)])
+    report, clean = answers_film(film)
+    assert clean is True
+    warn = next(row for row in report.rows if row.status == "warn")
+    assert warn.item == "question note-1"
+    assert warn.note.startswith("answer not applied:")
+    assert {p.name: p.read_text(encoding="utf-8") for p in (film / "scenes").glob("*.md")} == scenes_before
+    assert _status(film, "note-1") == ""
+

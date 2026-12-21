@@ -10,7 +10,7 @@ from vdlc.config import load_config
 from vdlc.lint import BlockedTerm, blocklist, lint_prompt, planning_notes
 from vdlc.ollama import chat, post_json
 from vdlc.report import Report
-from vdlc.vault import Card, Film, Scene, load_film
+from vdlc.vault import Card, Film, Scene, _sections, load_film
 
 MAX_PANELS = 20
 MAX_SCENE_PANELS = 4
@@ -143,6 +143,9 @@ def scene_prompt(scene: Scene, film: Film, title: str, logline: str, previous_pa
         "characters lists character card ids in the panel; props lists {id, form} for prop card ids in the panel. "
         + SHOT_RULE,
     ]
+    notes = _sections(scene.body).get("Author notes", "").strip("\n")
+    if notes:
+        parts.append(f"Author notes (follow them):\n{notes}")
     return "\n\n".join(parts) + "\n" + NARRATION_RULE
 
 

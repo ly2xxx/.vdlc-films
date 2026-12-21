@@ -721,3 +721,143 @@ def test_unreadable_illustration_warns_and_keeps_book(vault, content):
     assert rows[0].status == "warn" and rows[0].note == "unreadable SVG, page drawn without it"
     assert _rows(report, "illustrations") == []
     assert all(path.exists() for path in _outputs(film))
+
+
+from reportlab.pdfgen import canvas as pdfcanvas
+
+import vdlc.book as book_module
+
+
+def _write_sized_picture(film: Path, panel_id: str, size: tuple[int, int] = (100, 80)) -> Path:
+    path = film / "book" / "pictures" / f"{panel_id}.jpg"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", size, (120, 90, 60)).save(path)
+    return path
+
+
+def _record_svg_draws(monkeypatch):
+    calls = []
+    monkeypatch.setattr(book_module.renderPDF, "draw", lambda d, c, x, y: calls.append((d, x, y)))
+    return calls
+
+
+def _record_texts(monkeypatch):
+    texts = []
+    original = book_module._draw_text
+
+    def recording(c, text, x, y, font_size=11, *args, **kwargs):
+        texts.append((text, x, y, font_size, kwargs.get("leading", 14)))
+        return original(c, text, x, y, font_size, *args, **kwargs)
+
+    monkeypatch.setattr(book_module, "_draw_text", recording)
+    return texts
+
+
+A5_WIDTH, A5_HEIGHT = A5
+TEXT_WIDTH = A5_WIDTH - 2 * 36
+
+
+def test_illustrated_page_draws_sketch_svg_and_caption(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film, panels=("p1",))
+    _write_sized_picture(film, "p1", (100, 80))
+    _write_illustration(film, "p1")
+    draws = _record_svg_draws(monkeypatch)
+    rects, fills = [], []
+    original_rect = pdfcanvas.Canvas.rect
+    original_fill = pdfcanvas.Canvas.setFillColorRGB
+
+    def rect(self, x, y, width, height, stroke=1, fill=0):
+        rects.append((x, y, width, height, stroke, fill))
+        return original_rect(self, x, y, width, height, stroke=stroke, fill=fill)
+
+    def set_fill(self, r, g, b, *args, **kwargs):
+        fills.append((r, g, b))
+        return original_fill(self, r, g, b, *args, **kwargs)
+
+    monkeypatch.setattr(pdfcanvas.Canvas, "rect", rect)
+    monkeypatch.setattr(pdfcanvas.Canvas, "setFillColorRGB", set_fill)
+    texts = _record_texts(monkeypatch)
+    report, clean = book_film(film)
+    assert clean is True
+    expected_s = min(TEXT_WIDTH / 300, 220 / 225)
+    assert len(draws) == 1
+    d, x, y = draws[0]
+    assert d.width == pytest.approx(300 * expected_s)
+    assert d.height == pytest.approx(225 * expected_s)
+    assert x == pytest.approx((A5_WIDTH - d.width) / 2)
+    assert y == pytest.approx(A5_HEIGHT - 36 - 140 - 10 - d.height)
+    assert len(rects) == 1
+    rx, ry, rw, rh, stroke, fill = rects[0]
+    assert rx == 32 and ry == pytest.approx(A5_HEIGHT - 444)
+    assert rw == pytest.approx(TEXT_WIDTH + 8) and rh == 26
+    assert stroke == 1 and fill == 1
+    assert (1, 1, 1) in fills and (0, 0, 0) in fills
+    assert fills.index((1, 1, 1)) < fills.index((0, 0, 0))
+    narration = [entry for entry in texts if entry[0] == "Narration."]
+    assert len(narration) == 1
+    _, nx, ny, size, leading = narration[0]
+    assert nx == 36 and ny == pytest.approx(A5_HEIGHT - 434)
+    assert size == 11 and leading == 14
+
+
+def test_no_illustration_page_keeps_piece_one_layout(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film, panels=("p1",))
+    _write_sized_picture(film, "p1", (100, 80))
+    draws = _record_svg_draws(monkeypatch)
+    texts = _record_texts(monkeypatch)
+    book_film(film)
+    assert draws == []
+    assert _manifest(film)["pages"][0]["illustration"] is None
+    narration = [entry for entry in texts if entry[0] == "Narration."]
+    assert len(narration) == 1
+    assert narration[0][2] == pytest.approx(A5_HEIGHT - 36 - _fit_size(100, 80, TEXT_WIDTH, 300)[1] - 18)
+
+
+def test_small_illustration_scales_up_and_no_sketch_starts_at_top(vault, monkeypatch):
+    film = _film(vault)
+    _write_illustration(film, "p1", "<svg xmlns='http://www.w3.org/2000/svg' width='100' height='50'>"
+                                    "<rect width='100' height='50' fill='#336699'/></svg>")
+    manifest = {"backend": "sketch", "pages": [{
+        "panel": "p1", "picture": "films/001-walter-dad/book/pictures/p1.jpg", "narration": "Narration.",
+        "dialogue": [], "illustration": "films/001-walter-dad/book/illustrations/p1.svg"}]}
+    draws = _record_svg_draws(monkeypatch)
+    _write_pdf("Test Film", "A logline.", manifest, film)
+    assert len(draws) == 1
+    d, _, y = draws[0]
+    assert d.width == pytest.approx(TEXT_WIDTH)
+    assert d.height == pytest.approx(37.5 * TEXT_WIDTH / 75)
+    assert y == pytest.approx(A5_HEIGHT - 36 - d.height)
+
+
+def test_unreadable_illustration_never_calls_renderpdf(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film, panels=("p1",))
+    _write_illustration(film, "p1", b"<svg><not-closed")
+    draws = _record_svg_draws(monkeypatch)
+    book_film(film)
+    assert draws == []
+    assert _manifest(film)["pages"][0]["illustration"] is None
+
+
+def test_force_rebuilds_to_include_new_illustration(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film, panels=("p1",))
+    book_film(film)
+    pdf_before = _outputs(film)[0].read_bytes()
+    json_before = _outputs(film)[1].read_bytes()
+    _write_illustration(film, "p1")
+    draws = _record_svg_draws(monkeypatch)
+    report, clean = book_film(film)
+    assert clean is True
+    exists = _rows(report, "exists")
+    assert len(exists) == 1 and exists[0].status == "ok"
+    assert _manifest(film)["pages"][0]["illustration"] is None
+    assert _outputs(film)[0].read_bytes() == pdf_before
+    assert _outputs(film)[1].read_bytes() == json_before
+    report_force, clean = book_film(film, force=True)
+    assert clean is True
+    assert _manifest(film)["pages"][0]["illustration"] == "films/001-walter-dad/book/illustrations/p1.svg"
+    assert _rows(report_force, "illustrations")[0].note == "1 of 1 panels illustrated"
+    assert len(draws) == 1

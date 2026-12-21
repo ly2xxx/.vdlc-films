@@ -18,8 +18,11 @@ def _default_gemini_key(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A temporary repository root holding copies of film 001 and cards/."""
-    repo = Path(__file__).resolve().parents[1]
+    """A temporary content repository holding copies of film 001 and cards/.
+
+    The sample studio lives in tests/fixtures/studio; the real films are in the
+    content repository (ly2xxx/yang_film_studio)."""
+    repo = Path(__file__).resolve().parent / "fixtures/studio"
     (tmp_path / "films").mkdir()
     shutil.copytree(repo / "films/001-walter-dad", tmp_path / "films/001-walter-dad")
     shutil.copytree(repo / "cards", tmp_path / "cards")

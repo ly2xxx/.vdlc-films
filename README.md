@@ -162,3 +162,7 @@ Open the content repository folder as a vault in Obsidian.
   rules (the IP blocklist).
 - `films/<nnn-name>/`: one folder per film: `story.canvas` (a JSON Canvas
   board), scene cards, sketch crops, and `book/` once the pipeline has run.
+
+This repository has no films of its own. `tests/fixtures/studio/` holds a copy of
+film `001-walter-dad` and its cards as sample data for the tests; the real films are
+in [`ly2xxx/yang_film_studio`](https://github.com/ly2xxx/yang_film_studio).

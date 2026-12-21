@@ -8,7 +8,7 @@ from reportlab.lib.pagesizes import A5
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from vdlc.__main__ import main
-from vdlc.book import _fit_size, _wrap, book_film
+from vdlc.book import _fit_size, _wrap, book_film, book_slug
 
 FILM = "films/001-walter-dad"
 PASSED = {"scores": {}, "issues": [], "attempts": 1, "passed": True}
@@ -434,3 +434,21 @@ def test_manifest_backend_existing_counts_as_gemini():
 def test_manifest_backend_existing_and_sketch_is_mixed():
     checks = {"p1": {"backend": "existing"}, "p2": {"backend": "sketch"}}
     assert _manifest_backend(_script_with("p1", "p2"), checks) == "mixed"
+
+
+def test_book_slug_normalises_title():
+    assert book_slug("The Banking Job", "001-walter-dad") == "the-banking-job"
+    assert book_slug("Café: Déjà Vu!", "001-walter-dad") == "cafe-deja-vu"
+
+
+@pytest.mark.parametrize("title", ["", "!!!", "漢字"])
+def test_book_slug_falls_back_for_empty_normalised_title(title):
+    assert book_slug(title, "001-walter-dad") == "001-walter-dad"
+
+
+def test_book_slug_cuts_to_60_without_edge_hyphens():
+    slug = book_slug("A" * 30 + " " + "B" * 40, "fallback")
+    assert len(slug) <= 60
+    assert not slug.startswith("-")
+    assert not slug.endswith("-")
+    assert book_slug("x" * 61, "fallback") == "x" * 60

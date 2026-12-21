@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from vdlc.__main__ import build_parser, main
-from vdlc.questions import GUESS, Question, collect_questions, questions_film, read_questions, render_questions
+from vdlc.questions import GUESS, Question, is_placeholder, collect_questions, questions_film, read_questions, render_questions
 from vdlc.vault import load_film
 
 TITLE_QUESTION = 'The title is "001 walter-dad", the folder name. What is the story\'s title?'
@@ -161,7 +161,7 @@ def test_questions_film_creates_file_and_reports(vault):
     collected = collect_questions(load_film(film))
     assert [q.id for q in read_questions(path)] == [q.id for q in collected]
     row = _question_row(report)
-    assert (row.status, row.item, row.note) == ("ok", "questions", f"{len(collected)} open, 0 answered")
+    assert (row.status, row.item, row.note) == ("ok", "questions", f"{len(collected)} open, 0 answered, 0 skipped")
 
 
 def test_questions_film_keeps_answer_by_id(vault):
@@ -173,7 +173,7 @@ def test_questions_film_keeps_answer_by_id(vault):
     report, _ = questions_film(film)
     title = next(q for q in read_questions(path) if q.id == "title")
     assert title.answer == "A better title"
-    assert _question_row(report).note.endswith(" 1 answered")
+    assert _question_row(report).note.endswith(" 1 answered, 0 skipped")
 
 
 def test_questions_film_keeps_unapplied_notes_and_drops_applied_and_stale(vault):
@@ -203,7 +203,7 @@ def test_questions_film_no_scenes_writes_without_guess(vault):
     assert not any(q.kind == "guess" for q in read_questions(film / "questions.md"))
     row = _question_row(report)
     assert (row.status, row.item) == ("ok", "questions")
-    assert row.note.endswith(" answered") and " open, " in row.note
+    assert row.note.endswith(" answered, 0 skipped") and " open, " in row.note
 
 
 def test_questions_film_reports_open_and_answered_counts(vault):
@@ -216,7 +216,7 @@ def test_questions_film_reports_open_and_answered_counts(vault):
     report, _ = questions_film(film)
     open_count, answered_count = _counts(path.read_text(encoding="utf-8"))
     assert answered_count == 2
-    assert _question_row(report).note == f"{open_count} open, {answered_count} answered"
+    assert _question_row(report).note == f"{open_count} open, {answered_count} answered, 0 skipped"
 
 
 def test_build_parser_adds_questions_command():
@@ -247,3 +247,47 @@ def test_main_questions_without_scenes_exits_two(vault, capsys):
     assert main(["questions", "films/001-walter-dad"]) == 2
     assert not (vault / "films/001-walter-dad/questions.md").exists()
 
+
+
+@pytest.mark.parametrize("marker, expected", [
+    ("[guess: …]", True), ("[guess: ...]", True), ("[guess:   …   ]", True), ("[guess: ... ]", True),
+    ("[guess]", False), ("[guess: 瞒着父母]", False), ("[guess: … more]", False),
+])
+def test_is_placeholder(marker, expected):
+    assert is_placeholder(marker) is expected
+
+
+HEADER = "Read by hand from the spread; unsure words are marked [guess: …]."
+
+
+def test_collect_questions_ignores_header_and_placeholders_but_keeps_real_markers(vault):
+    film = load_film(_film(vault))
+    scene = film.scenes[0]
+    real = "> 兄妹偷偷煮了它，瞒着父母 [guess: 瞒着父母]"
+    bare = "- The parents help [guess]."
+    mixed = "Unsure words are marked [guess: …]; this one [guess: a stew pot]."
+    text = scene.path.read_text(encoding="utf-8")
+    head, sep, _ = text.partition("\n---\n")
+    body = "\n".join([HEADER, "", real, bare, mixed, real, "Only the form: [guess: ...]", ""])
+    scene.path.write_text(head + sep + body, encoding="utf-8")
+    questions = [q for q in collect_questions(load_film(_film(vault))) if q.kind == "guess" and q.scene == scene.scene]
+    assert [q.line for q in questions] == [real, bare, mixed]
+    assert questions[0].id == f"{scene.scene}-{hashlib.sha1(real.encode('utf-8')).hexdigest()[:6]}"
+    assert questions[0].file == f"scenes/{scene.path.name}"
+
+
+def test_questions_film_preserves_skipped_answer_and_reports_skipped(vault):
+    film_path = _film(vault)
+    film = load_film(film_path)
+    all_questions = collect_questions(film)
+    target = next(q for q in all_questions if q.kind == "guess")
+    (film_path / "questions.md").write_text(render_questions(film.path.name, [Question(
+        id=target.id, kind=target.kind, scene=target.scene, file=target.file, line=target.line,
+        question=target.question, answer="Skip.", status="skipped")]), encoding="utf-8")
+    report, ok = questions_film(film_path)
+    assert ok is True
+    text = (film_path / "questions.md").read_text(encoding="utf-8")
+    assert "Answer: Skip." in text and "Status: skipped" in text
+    kept = next(q for q in read_questions(film_path / "questions.md") if q.id == target.id)
+    assert (kept.answer, kept.status) == ("Skip.", "skipped")
+    assert _question_row(report).note == f"{len(all_questions) - 1} open, 0 answered, 1 skipped"

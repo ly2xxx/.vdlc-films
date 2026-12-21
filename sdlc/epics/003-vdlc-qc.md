@@ -4,7 +4,7 @@ Design: [`docs/vdlc-qc.md`](../../docs/vdlc-qc.md) · Base branch: `main` · Sta
 
 | Piece | Feature | Issue | Pull request | Status |
 | :-- | :-- | :-- | :-- | :-- |
-| 1: Story-named book and a title page that fits | | | | planned |
+| 1: Story-named book and a title page that fits | 012-vdlc-qc-piece-1-story-named | #82 (re-planned #84, #85) | #90 | merged |
 | 2: Illustrations in the book | | | | planned |
 | 3: Quality-control wait in the workflow | | | | planned |
 | 4: QC in the vdlc-github-book skill (repo `ly2xxx/vdlc-plugin`, outside the pipeline) | | | | planned |
@@ -14,8 +14,8 @@ pipeline's pull request is open), `merged`.
 
 ## Next
 
-Waiting for Yang to review and merge the design pull request; then start piece 1.
+Start piece 2 once this record update is merged.
 
 ## Deviations and follow-ups
 
-None yet.
+- Piece 1: the first plan measured the title-page gaps from a baseline (title and logline would overlap); the design was clarified (#83) and intent, spec and plan were redone (#85). Build deviations: `_previous_pdf_name` accepts only plain `*.pdf` names inside `book/` (a hand-edited `../x.pdf` can't be deleted); `draw_checked` takes `max_width` so the gloss keeps `text_width - 12`; README's opening line also says `<story-name>.pdf`. Ollama review concerns: a book skip now needs a readable `script.json`; the PR step fails if `book.json` has no `pdf`; one overflow test checks bookkeeping only (geometry covered by the long-dialogue test); blank narration could in theory warn (it can't from the lowest start point). Checked by hand: films 002 and 003 page 1 render with no overlap. Film 003's file is `how-the-f-ck-has-the-banking-job-changed.pdf` (follows the title).

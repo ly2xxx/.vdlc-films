@@ -35,34 +35,43 @@ earlier ones merged, never redesigns it.
 
 ## Facts the plan must not guess
 
-Read from the code on 2026-12-21 (main at 2a6674e). Use these exactly.
+Read from the code on 2026-12-21 (main at 23701ec, after piece 1). Use these exactly.
 
 - `vdlc/book.py` `book_film(film_path, force=False, allow_failed=False) ->
-  (Report, bool)` writes `book/book.pdf` and `book/book.json`; when neither is
-  forced and both exist it adds row `ok`, `exists`, "book.pdf and book.json
-  already exist". The manifest is `{film, title, logline, pages, backend}`;
-  a page is `{page, panel, scene, layer, picture, narration, dialogue, shot,
-  check}` with `picture` from `_picture_repo_path(film_name, panel_id)` =
-  `films/<film>/book/pictures/<panel>.jpg`.
-- `vdlc/book.py` `_write_pdf(title, logline, manifest, film_path) -> bytes`,
-  A5, `margin = 36`, `text_width = width - 2 * margin`. Title page: title at
-  24 pt with one `c.drawString(margin, height - 120, title)` (no wrapping, so
-  long titles run off the page); logline with `_draw_text` at `height - 150`,
-  12 pt, leading 15; draft line "Sketch draft: pictures are the notebook
-  sketches" at a fixed `height - 180`, 11 pt, so it overprints a logline of
-  three or more lines (seen in films 002 and 003). Panel page: picture fitted
-  by `_fit_size(iw, ih, text_width, 300)` from `y = height - margin`, then
-  `y -= draw_h + 18`, narration 11 pt leading 14, `y -= 4`, then each dialogue
-  item as `f"{speaker}: {line}"` and, when present, the gloss italic 10 pt at
-  `margin + 12`. Nothing checks the bottom margin.
+  (Report, bool)` reads `book/script.json` first, writes
+  `book/<book_slug(title, film name)>.pdf` and `book/book.json`, skips (row
+  `ok`, `exists`) only when `_previous_pdf_name(json_path)` equals the new
+  name and that file exists, then deletes stale `book.pdf` / old named PDFs.
+  The manifest is `{film, title, logline, pages, backend, pdf}`; a page is
+  `{page, panel, scene, layer, picture, narration, dialogue, shot, check}`
+  with `picture` from `_picture_repo_path(film_name, panel_id)` =
+  `films/<film>/book/pictures/<panel>.jpg`. Pages are built by
+  `_build_pages(script, checks, film_name)`.
+- `vdlc/book.py` `_write_pdf(title, logline, manifest, film_path) ->
+  tuple[bytes, list[str]]`, A5, `margin = 36`, `text_width = width - 2 *
+  margin`. Every text call goes through the local `draw_checked(page_label,
+  text, x, y, font_size=11, italic=False, leading=14, max_width=text_width)
+  -> float`, which adds `page_label` to `overflow` when `y_after + leading <
+  margin`. Panel page today: `label = str(page["panel"])`; picture
+  `book/pictures/<panel>.jpg` fitted by `_fit_size(iw, ih, text_width, 300)`
+  from `y = height - margin`, drawn with `c.drawImage(..., mask="auto")`,
+  then `y = y - draw_h - 18`; narration `draw_checked(label, narration,
+  margin, y, font_size=11, leading=14)`; `y -= 4`; each dialogue item
+  `f"{speaker}: {line}"` (11 pt, leading 14) and, when present, the gloss
+  italic 10 pt, leading 13, at `margin + 12`, `max_width=text_width - 12`.
+  `book_film` turns each overflow label into a `warn` row `panel <id>
+  layout` / `title page layout`.
 - `_draw_text(c, text, x, y, font_size=11, italic=False, max_width=348,
   leading=14) -> float` draws wrapped lines with `_wrap` and returns the `y`
   below the last line. `_font_for(text, italic)` picks `STSong-Light` for Han.
 - `vdlc/report.py`: `Report.add(status, item, note)` is the only way to add
   a row (no `ok`/`warn` methods); rows are `report.rows`, each with `.item`.
-- `tests/test_book.py`: `_outputs(film)` returns `book/book.pdf` and
-  `book/book.json`; a test asserts the draft line's `y == A5[1] - 180`;
-  `_valid_book(film, panels=("p1", "p2"))` writes title "Test Film".
+- `tests/test_book.py`: `_outputs(film)` returns `(book/<slug>.pdf,
+  book/book.json)` from `script.json`'s title; `_valid_book(film,
+  panels=("p1", "p2"))` writes title "Test Film" (`test-film.pdf`);
+  `_rows(report, item)` lists rows by item; `_record_draw_text(monkeypatch)`
+  records `text, x, y, font_size, leading, returned` per `_draw_text` call.
+  `requirements.txt` is pinned by `test_requirements_lists_reportlab`.
 - `.github/workflows/vdlc-github-book.yml`: last jobs `book` ("5 · Book
   PDF") and `pull-request` ("6 · ✋ Open the pull request", `environment:
   vdlc-review`, `needs: [resolve, book]`). The book job checks out
@@ -70,15 +79,16 @@ Read from the code on 2026-12-21 (main at 2a6674e). Use these exactly.
   requirements, runs `python -m vdlc book`, then "Commit and push" (env
   `STAGE`; commit `vdlc: $STAGE $FILM`, push `HEAD:vdlc/$FILM`): copy those
   steps. Concurrency group `vdlc-${{ needs.resolve.outputs.film }}`. The PR
-  job uploads `book-pdf` from `films/<film>/book/book.pdf`; with an open PR it
-  only echoes "Pull request already exists".
+  job uploads `book-pdf` from `films/<film>/book/*.pdf`, reads `BOOK_PDF`
+  from `book.json`'s `pdf` for its body; with an open PR it only echoes "Pull
+  request already exists".
 - `tests/test_workflow.py` pins `EXPECTED_NAMES`, each job needing the one
   before and `resolve`, exactly 4 `vdlc-review` jobs, the artifact path, the
   top-level `env` and the `workflow_call` inputs. `_evaluate` knows only
   `needs.X.result`, `needs.resolve.outputs.start`, `==`, `!=`, `&&`, `||`,
   `!cancelled()`.
 - `tests/test_readme.py` `test_outputs_lists_committed_and_excluded` requires
-  `films/<film>/book/book.pdf` in README `## Outputs`.
+  `films/<film>/book/<story-name>.pdf` in README `## Outputs`.
 - svglib 2.6.0 (installed source `svglib/svglib.py`; requires cssselect2,
   lxml, tinycss2): `svg2rlg(path, resolve_entities=False) -> Drawing | None`.
   It returns `None` for a missing or unparsable file and a Drawing with
@@ -89,7 +99,13 @@ Read from the code on 2026-12-21 (main at 2a6674e). Use these exactly.
 
 ## Done
 
-Nothing yet.
+- Piece 1 (PR 90, feature 012): `vdlc/book.py`: `book_slug(title, fallback)`,
+  `_previous_pdf_name(json_path)`; `book_film` writes `book/<slug>.pdf`,
+  `book.json` key `pdf`, removes stale PDFs (plain `*.pdf` names in `book/`
+  only); `_write_pdf` returns `(bytes, overflow)` via `draw_checked`, title
+  page flows from returned `y` (one-line: `height - 120/158/185`); layout
+  warn rows. Workflow artifact `book/*.pdf`, PR body from `BOOK_PDF`. README
+  Outputs `<story-name>.pdf`. 312 tests.
 
 ## Piece 1: Story-named book and a title page that fits
 
@@ -144,12 +160,19 @@ the illustration below, and the narration in a comic caption box.
   `height` is not > 0, or any exception is raised. A file that exists but
   loads `None` gives a `warn` row `panel <id> illustration` "unreadable SVG,
   page drawn without it"; the page is drawn as before.
-- Illustrated page layout: sketch fitted into `text_width` × 140 from the top;
-  10 pt gap; illustration scaled up or down to fit `text_width` × 220,
-  aspect kept, centred; 12 pt gap; narration
-  inside a caption box: a rectangle `margin - 4` … `width - margin + 4` wide,
-  0.75 pt black stroke, fill white, 6 pt padding, height from the wrapped line
-  count; then dialogue as today. Pages without an illustration are unchanged.
+- Illustrated page layout, from `y = height - margin`: sketch fitted by
+  `_fit_size(iw, ih, text_width, 140)`, centred, `y -= draw_h + 10`;
+  illustration scaled by `s = min(text_width / d.width, 220 / d.height)` (up
+  or down), centred, drawn at bottom-left `((width - d.width) / 2, y -
+  d.height)`, `y -= d.height + 12`. Caption box: `lines = _wrap(narration,
+  _font_for(narration), 11, text_width)`, `box_h = len(lines) * 14 + 12`;
+  `c.rect(margin - 4, y - box_h, text_width + 8, box_h, stroke=1, fill=1)`
+  with white fill, black stroke, line width 0.75, drawn before the text;
+  narration via `draw_checked(label, narration, margin, y - 16, ...)`; then
+  `y -= box_h + 8` and dialogue as today. No sketch file: the illustration
+  starts at the top. Pages without an illustration are unchanged.
+- Illustrations are read only when the book is built: adding one to an
+  existing book needs `--force` (the "exists" rule is unchanged).
 - `book_film` adds an `ok` row `illustrations` "N of M panels illustrated"
   when N > 0.
 - Tests: a 400×300 SVG written by the test → manifest path set and

@@ -7,7 +7,8 @@ from pathlib import Path
 
 from vdlc.book import book_slug
 from vdlc.script import ScriptValidationError, extract_title_logline
-from vdlc.vault import Film
+from vdlc.report import Report
+from vdlc.vault import Film, load_film
 
 GUESS = re.compile(r"\[guess(?::[^\]]*)?\]")
 
@@ -119,3 +120,27 @@ def read_questions(path: str | Path) -> list[Question]:
         questions.append(Question(qid, kind, fields["Scene"], fields["File"], fields["Line"],
                                   fields["Question"], fields["Answer"], fields["Status"]))
     return questions
+
+
+def questions_film(film_path: str | Path) -> tuple[Report, bool]:
+    """Write films/<film>/questions.md, keeping earlier answers and unapplied notes."""
+    film_dir = Path(film_path)
+    if not film_dir.is_dir() or not (film_dir / "scenes").is_dir():
+        raise FileNotFoundError(str(film_dir))
+    film = load_film(film_dir)
+    path = film_dir / "questions.md"
+    existing = read_questions(path) if path.exists() else []
+    answers_by_id = {q.id: q.answer for q in existing if q.kind != "note"}
+    kept_notes = [q for q in existing if q.kind == "note" and q.status.strip() != "applied"]
+    questions = collect_questions(film)
+    for question in questions:
+        question.answer = answers_by_id.get(question.id, "")
+    questions.extend(kept_notes)
+    text = render_questions(film.path.name, questions)
+    path.write_text(text, encoding="utf-8")
+    answers = [line[len("Answer:"):].strip() for line in text.splitlines() if line.startswith("Answer:")]
+    open_count = sum(1 for answer in answers if not answer)
+    answered_count = len(answers) - open_count
+    report = Report(f"VDLC questions: {film_dir}")
+    report.add("ok", "questions", f"{open_count} open, {answered_count} answered")
+    return report, True

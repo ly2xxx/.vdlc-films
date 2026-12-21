@@ -90,6 +90,17 @@ def _texts(value) -> list[str]:
     return [str(item) for item in value] if isinstance(value, list) else []
 
 
+def reply_title_logline(reply: dict) -> tuple[str, str]:
+    if not isinstance(reply, dict):
+        return "", ""
+    title = reply.get("title")
+    logline = reply.get("logline")
+    return (
+        title.strip() if isinstance(title, str) else "",
+        logline.strip() if isinstance(logline, str) else "",
+    )
+
+
 def _bbox(value) -> list[float] | None:
     if (
         isinstance(value, list)
@@ -273,7 +284,33 @@ def ensure_cards(film: Film, characters: list[dict], props: list[dict], terms: l
     return paths
 
 
-def build_canvas(film: Film, records: list[SceneRecord], card_paths: dict[str, Path]) -> dict:
+def build_canvas(
+    film: Film,
+    records: list[SceneRecord],
+    card_paths: dict[str, Path],
+    *,
+    title: str = "",
+    logline: str = "",
+) -> dict:
+    def _clean(value: object) -> str:
+        return value.strip() if isinstance(value, str) else ""
+
+    resolved_title = _clean(title) or film.path.name
+    scene_titles: list[str] = []
+    for record in records:
+        scene_title = _clean(record.title)
+        if scene_title:
+            scene_titles.append(scene_title)
+    resolved_logline = _clean(logline) or "; ".join(scene_titles) or film.path.name
+    title_node = {
+        "id": "title",
+        "type": "text",
+        "x": 0,
+        "y": -420,
+        "width": 1000,
+        "height": 300,
+        "text": f"# {resolved_title}\n\n{resolved_logline}",
+    }
     nodes: list[dict] = []
     edges: list[dict] = []
     film_rel = film.path.relative_to(film.root).as_posix()
@@ -325,7 +362,7 @@ def build_canvas(film: Film, records: list[SceneRecord], card_paths: dict[str, P
     if "card-style" in node_ids.values() and "card-ip" in node_ids.values():
         edges.append({"id": "style-ip", "fromNode": "card-style", "fromSide": "right", "toNode": "card-ip",
                       "toSide": "left", "toEnd": "arrow", "label": "banned words"})
-    return {"nodes": nodes, "edges": edges}
+    return {"nodes": [title_node, *nodes], "edges": edges}
 
 
 def canvas_film(

@@ -42,3 +42,18 @@ Deviations:
 - `draw_checked` takes a `max_width` argument (default `text_width`) so the gloss keeps its current `text_width - 12`, as the plan's "preserve the current arguments" requires; the plan's helper fixed `max_width=text_width`.
 - `_draw_text` is called with `font_size` as a keyword, and `_record_draw_text` records `leading` and `returned` from that call.
 - Extra tests: `test_one_line_title_page_positions` (title, logline, draft at `height - 120`, `- 158`, `- 185`, as the design states) and `test_short_panel_has_no_layout_warning`.
+
+## Phase 4: Workflow and README follow the manifest PDF
+
+Status: done. Files changed: `.github/workflows/vdlc-github-book.yml`, `README.md`, `tests/test_workflow.py`, `tests/test_readme.py`.
+
+The PR job uploads `films/<film>/book/*.pdf` as `book-pdf`, and its body names the file from `book.json`'s `pdf` (`BOOK_JSON`, `BOOK_PDF` read with a one-line Python before `PR_BODY`). README `## Outputs` lists `films/<film>/book/<story-name>.pdf`; the README and workflow tests follow.
+
+Commands:
+- `python -m pytest tests/test_workflow.py tests/test_readme.py -v`: 55 passed.
+- `sdlc_stage.py verify --test-command "python -m pytest -q" --feature 012-vdlc-qc-piece-1-story-named --phase 4 --full`: exit 0 (every phase's Verify passed; full suite 312 passed).
+- Manual check: ran the `BOOK_JSON`/`BOOK_PDF` lines against film 003's rebuilt `book.json`: they print `films/003-banking-job/book/how-the-f-ck-has-the-banking-job-changed.pdf`, which exists.
+
+Deviations:
+- README's opening paragraph also said the book is `book.pdf`; it now says `<story-name>.pdf` (one phrase), since the plan's "do not rewrite other sections" would leave it wrong.
+- `test_readme.py` also asserts the old `films/<film>/book/book.pdf` bullet is gone; the body test is the new `test_final_pr_body_uses_manifest_pdf` (it also checks `BOOK_PDF` is set before `PR_BODY`); `test_final_pr_title_and_body_for_sketch_backend` needed no change.

@@ -2,6 +2,8 @@
 
 import io
 import json
+import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +19,16 @@ from vdlc.report import Report
 from vdlc.script import has_han
 
 DIALOGUE_KEYS = {"speaker", "line", "gloss"}
+
+
+def book_slug(title: str, fallback: str) -> str:
+    ascii_title = (
+        unicodedata.normalize("NFKD", title)
+        .encode("ascii", "ignore")
+        .decode("ascii")
+    )
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_title.lower()).strip("-")
+    return slug[:60].strip("-") or fallback
 
 
 class BookInputError(ValueError):

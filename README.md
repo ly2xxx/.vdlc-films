@@ -146,6 +146,10 @@ a line `Verdict: ready` or `Verdict: needs author`, then `## Changes made` and
   `Not quality-checked: no qc.md arrived within N minutes.`
 - If the rebuild fails, the job fails and no pull request opens.
 
+**Book layout.** The book stage checks text against text, pictures, the illustration and the caption box,
+and reports problems as `title page layout` or `panel <id> layout` warn rows after the existing overflow
+warnings; the PDF and manifest are still written.
+
 ## Outputs
 
 The stages commit these files to the branch `vdlc/<film>`, and the pull request

@@ -286,7 +286,7 @@ def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Pa
             c.rect(margin - 4, y - box_h, text_width + 8, box_h, stroke=1, fill=1)
             c.setFillColorRGB(0, 0, 0)
             draw_checked(label, page["narration"], margin, y - 16, font_size=11, leading=14)
-            y = y - box_h - 8
+            y = y - box_h - 18
         else:
             if picture_path.is_file():
                 img = ImageReader(str(picture_path))

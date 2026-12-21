@@ -94,6 +94,14 @@ Read from the code on Dec 21, 2026 (main at 4c50211). Use these exactly.
 
 ## Done
 
+- Piece 1 (PR 111, feature 016): `vdlc/layout.py` with `Box(kind, label, x0, y0, x1, y1)`,
+  `TOLERANCE = 0.01`, `text_line_box` and `layout_problems`. `vdlc/book.py`:
+  `CAPTION_DIALOGUE_GAP = 18`; `_draw_text(…, boxes=None, label="text")`;
+  `_write_pdf(title, logline, manifest, film_path, problems=None)` checks each
+  page in a local `finish_page`; `book_film` adds layout warn rows after the
+  overflow rows. README's Quality control section has a **Book layout**
+  paragraph. 363 tests.
+
 ## Piece 1: Layout check in the book stage
 
 The book stage reports any text that overlaps other text, a picture, the

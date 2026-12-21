@@ -304,7 +304,8 @@ def test_answers_note_appends_to_existing_author_notes_section(vault):
     assert "## Author notes\n- old note\n- Who is possessed? The sister.\n\n## Later\nText.\n" in after
 
 
-@pytest.mark.parametrize("file", ["scenes/missing.md", "../../cards/rules/ip-blocklist.md"])
+@pytest.mark.parametrize("file", ["scenes/missing.md", "../../cards/rules/ip-blocklist.md", "story.canvas",
+                                  "questions.md", "README.md"])
 def test_answers_note_missing_file_warns_and_leaves_status(vault, file):
     film = _film(vault)
     scenes_before = {p.name: p.read_text(encoding="utf-8") for p in (film / "scenes").glob("*.md")}
@@ -316,4 +317,13 @@ def test_answers_note_missing_file_warns_and_leaves_status(vault, file):
     assert warn.note.startswith("answer not applied:")
     assert {p.name: p.read_text(encoding="utf-8") for p in (film / "scenes").glob("*.md")} == scenes_before
     assert _status(film, "note-1") == ""
+
+
+def test_answers_note_never_touches_canvas_or_questions(vault):
+    film = _film(vault)
+    canvas_before = (film / "story.canvas").read_bytes()
+    _write_questions(film, [_note_q(file="story.canvas")])
+    report, _ = answers_film(film)
+    assert (film / "story.canvas").read_bytes() == canvas_before
+    assert any(row.status == "warn" and row.item == "question note-1" for row in report.rows)
 

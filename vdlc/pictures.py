@@ -419,7 +419,15 @@ def _pictures_sketch(
             report.add("fail", f"panel {panel_id}", f"no sketch for scene {scene_id}")
             failed = True
             continue
-        _save_sketch_jpeg(source, target)
+        try:
+            _save_sketch_jpeg(source, target)
+        except OSError:
+            entry = _failed_sketch_entry(scene_id)
+            entry["issues"] = [f"unreadable sketch for scene {scene_id}"]
+            checks[panel_id] = entry
+            report.add("fail", f"panel {panel_id}", f"unreadable sketch for scene {scene_id}")
+            failed = True
+            continue
         checks[panel_id] = _sketch_entry()
         try:
             rel = source.resolve().relative_to(Path(film.root).resolve()).as_posix()

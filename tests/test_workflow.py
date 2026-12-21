@@ -240,7 +240,8 @@ def test_final_job_opens_pr_and_uploads_artifact():
     assert upload["with"]["path"] == f"films/{FILM_EXPR}/book/book.pdf"
     run = next(run for run in _runs(job) if "gh pr create" in run)
     assert 'gh pr create --base main --head "vdlc/$FILM"' in run
-    assert '--title "VDLC Picture Book: $FILM"' in run
+    assert 'PR_TITLE="VDLC Picture Book: $FILM"' in run
+    assert '--title "$PR_TITLE"' in run
     assert "needs.book.result == 'success'" in job["if"]
 
 
@@ -314,3 +315,153 @@ def test_issue_runs_only_when_opened_or_labelled_vdlc():
     _, resolve = jobs_by_name(load_workflow())["resolve"]
     assert "github.event.action == 'opened'" in resolve["if"]
     assert "github.event.label.name == 'vdlc'" in resolve["if"]
+
+
+import json
+import os
+import subprocess
+
+
+def test_image_backend_input_is_choice_with_defaults():
+    backend = triggers(load_workflow())["workflow_dispatch"]["inputs"]["image_backend"]
+    assert backend["type"] == "choice"
+    assert backend["options"] == ["auto", "gemini", "sketch"]
+    assert backend["default"] == "auto"
+
+
+def test_resolve_outputs_include_backend():
+    _, resolve = jobs_by_name(load_workflow())["resolve"]
+    assert resolve["outputs"]["backend"] == "${{ steps.resolve.outputs.backend }}"
+
+
+def _run_resolve(tmp_path, *, event_name, issue_body="", inputs=None, gemini_key=None):
+    _, resolve = jobs_by_name(load_workflow())["resolve"]
+    script = step_by_id(resolve, "resolve")["run"]
+    inputs = inputs or {}
+    output = tmp_path / "output"
+    summary = tmp_path / "summary"
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"issue": {"body": issue_body, "labels": [{"name": "vdlc"}]}}),
+                     encoding="utf-8")
+    env = {
+        "PATH": os.environ["PATH"],
+        "GITHUB_OUTPUT": str(output),
+        "GITHUB_STEP_SUMMARY": str(summary),
+        "GITHUB_EVENT_NAME": event_name,
+        "GITHUB_EVENT_PATH": str(event),
+        "EVENT_NAME": event_name,
+        "ISSUE_BODY": issue_body,
+        "INPUT_FILM": inputs.get("film", ""),
+        "INPUT_START": inputs.get("start", ""),
+        "INPUT_FORCE": inputs.get("force", ""),
+        "INPUT_IMAGE_BACKEND": inputs.get("image_backend", ""),
+    }
+    if gemini_key is not None:
+        env["GEMINI_API_KEY"] = gemini_key
+    result = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", script], env=env, text=True,
+                            capture_output=True, cwd=ROOT)
+    outputs = {}
+    if output.exists():
+        for line in output.read_text(encoding="utf-8").splitlines():
+            key, _, value = line.partition("=")
+            outputs[key] = value
+    text = summary.read_text(encoding="utf-8") if summary.exists() else ""
+    return result, outputs, text
+
+
+DISPATCH = {"film": "001-walter-dad", "start": "auto", "force": "false"}
+SKETCH_LINE = "Image backend: sketch draft (no GEMINI_API_KEY)"
+GEMINI_LINE = "Image backend: Gemini"
+
+
+def _backend_lines(text):
+    return [line for line in text.splitlines() if line.startswith("Image backend:")]
+
+
+def test_resolve_auto_with_key_uses_gemini(tmp_path):
+    result, outputs, text = _run_resolve(tmp_path, event_name="workflow_dispatch",
+                                         inputs=dict(DISPATCH, image_backend="auto"), gemini_key="k")
+    assert result.returncode == 0, result.stderr
+    assert outputs["backend"] == "gemini"
+    assert _backend_lines(text) == [GEMINI_LINE]
+
+
+def test_resolve_auto_without_key_uses_sketch(tmp_path):
+    result, outputs, text = _run_resolve(tmp_path, event_name="workflow_dispatch",
+                                         inputs=dict(DISPATCH, image_backend="auto"))
+    assert result.returncode == 0, result.stderr
+    assert outputs["backend"] == "sketch"
+    assert _backend_lines(text) == [SKETCH_LINE]
+
+
+def test_resolve_explicit_gemini_without_key_fails(tmp_path):
+    result, outputs, _ = _run_resolve(tmp_path, event_name="workflow_dispatch",
+                                      inputs=dict(DISPATCH, image_backend="gemini"), gemini_key="")
+    assert result.returncode != 0
+    assert "GEMINI_API_KEY" in result.stderr
+    assert "backend" not in outputs
+
+
+def test_resolve_explicit_gemini_with_key_uses_gemini(tmp_path):
+    result, outputs, text = _run_resolve(tmp_path, event_name="workflow_dispatch",
+                                         inputs=dict(DISPATCH, image_backend="gemini"), gemini_key="k")
+    assert result.returncode == 0, result.stderr
+    assert outputs["backend"] == "gemini"
+    assert _backend_lines(text) == [GEMINI_LINE]
+
+
+def test_resolve_explicit_sketch_uses_sketch_even_with_key(tmp_path):
+    result, outputs, text = _run_resolve(tmp_path, event_name="workflow_dispatch",
+                                         inputs=dict(DISPATCH, image_backend="sketch"), gemini_key="k")
+    assert result.returncode == 0, result.stderr
+    assert outputs["backend"] == "sketch"
+    assert _backend_lines(text) == [SKETCH_LINE]
+
+
+def test_resolve_issue_uses_first_image_backend_line(tmp_path):
+    body = "film: 001-walter-dad\r\nimage_backend: sketch\r\nimage_backend: gemini\r\n"
+    result, outputs, _ = _run_resolve(tmp_path, event_name="issues", issue_body=body, gemini_key="k")
+    assert result.returncode == 0, result.stderr
+    assert outputs["film"] == "001-walter-dad"
+    assert outputs["backend"] == "sketch"
+
+
+def test_resolve_issue_empty_image_backend_uses_auto(tmp_path):
+    body = "film: 001-walter-dad\nimage_backend:\n"
+    result, outputs, _ = _run_resolve(tmp_path, event_name="issues", issue_body=body, gemini_key="k")
+    assert result.returncode == 0, result.stderr
+    assert outputs["backend"] == "gemini"
+
+
+def test_resolve_invalid_image_backend_fails(tmp_path):
+    result, outputs, _ = _run_resolve(tmp_path, event_name="workflow_dispatch",
+                                      inputs=dict(DISPATCH, image_backend="wat"), gemini_key="k")
+    assert result.returncode != 0
+    assert "Invalid image_backend: wat" in result.stderr
+    assert "backend" not in outputs
+
+
+def _job(job_id):
+    return load_workflow()["jobs"][job_id]
+
+
+def _pr_create_run():
+    job = _job("pull-request")
+    return next(step["run"] for step in job["steps"] if "gh pr create" in step.get("run", ""))
+
+
+def test_refs_pictures_book_receive_resolved_backend():
+    for job_id in ("refs", "pictures", "book"):
+        assert _job(job_id)["env"]["VDLC_IMAGE_BACKEND"] == "${{ needs.resolve.outputs.backend }}"
+
+
+def test_final_pr_title_and_body_for_sketch_backend():
+    run = _pr_create_run()
+    assert "VDLC Picture Book (sketch draft): $FILM" in run
+    assert "The pictures are the notebook sketches." in run
+    assert '--title "$PR_TITLE"' in run
+    assert '--body "$PR_BODY"' in run
+
+
+def test_final_pr_title_for_gemini_backend():
+    assert 'PR_TITLE="VDLC Picture Book: $FILM"' in _pr_create_run()

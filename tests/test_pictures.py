@@ -507,3 +507,18 @@ def test_pictures_gemini_without_key_main_exits_2(vault, capsys, monkeypatch):
     _write_script(vault, ("1", [_panel("p1")]))
     assert main(["pictures", FILM]) == 2
     assert "GEMINI_API_KEY" in capsys.readouterr().out
+
+
+def test_pictures_sketch_unreadable_sketch_fails_panel_and_continues(vault, monkeypatch):
+    _sketch_mode(monkeypatch)
+    film = vault / FILM
+    _write_script(vault, ("2A", [_panel("p1")]), ("2B", [_panel("p2")]))
+    (film / "sketches/s2a-commute.jpg").write_bytes(b"not an image")
+    _fakes(monkeypatch)
+    assert main(["pictures", FILM]) == 1
+    checks = _checks(vault)
+    assert checks["p1"]["issues"] == ["unreadable sketch for scene 2A"]
+    assert checks["p1"]["passed"] is False
+    assert checks["p1"]["backend"] == "sketch"
+    assert checks["p2"]["passed"] is True
+    assert (film / "book/pictures/p2.jpg").is_file()

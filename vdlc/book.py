@@ -109,7 +109,8 @@ def _check_backend(check: Any) -> str:
 
 def _manifest_backend(script: dict[str, Any], checks: dict[str, Any]) -> str:
     backends = [
-        _check_backend(checks.get(panel["id"]))
+        "gemini" if _check_backend(checks.get(panel["id"])) == "existing"
+        else _check_backend(checks.get(panel["id"]))
         for scene in script["scenes"]
         for panel in scene["panels"]
     ]

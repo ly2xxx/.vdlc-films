@@ -58,8 +58,11 @@ Read from the code on 2026-12-21 (main at 2a6674e). Use these exactly.
 - `_draw_text(c, text, x, y, font_size=11, italic=False, max_width=348,
   leading=14) -> float` draws wrapped lines with `_wrap` and returns the `y`
   below the last line. `_font_for(text, italic)` picks `STSong-Light` for Han.
+- `vdlc/report.py`: `Report.add(status, item, note)` is the only way to add
+  a row (no `ok`/`warn` methods); rows are `report.rows`, each with `.item`.
 - `tests/test_book.py`: `_outputs(film)` returns `book/book.pdf` and
-  `book/book.json`; a test asserts the draft line's `y == A5[1] - 180`.
+  `book/book.json`; a test asserts the draft line's `y == A5[1] - 180`;
+  `_valid_book(film, panels=("p1", "p2"))` writes title "Test Film".
 - `.github/workflows/vdlc-github-book.yml`: last jobs `book` ("5 · Book
   PDF") and `pull-request` ("6 · ✋ Open the pull request", `environment:
   vdlc-review`, `needs: [resolve, book]`). The book job checks out
@@ -104,8 +107,13 @@ the page.
   deletes `book/book.pdf` and the PDF the previous `book.json` named, when
   either differs from the new name.
 - Title page: the title wraps with `_draw_text` at 24 pt, leading 28, from
-  `height - 120`; the logline starts 10 pt below the title's last line; the
-  draft line starts 12 pt below the logline's last line. Nothing is drawn at a
+  `height - 120`. Each later block starts from the `y` the previous
+  `_draw_text` call returned (one leading below its last baseline):
+  `logline_y = title_bottom - 10`, `draft_y = logline_bottom - 12`. Never
+  measure from a baseline: 24 pt descenders reach 5 pt below it. A one-line
+  title and logline put the logline at `height - 158` and the draft line at
+  `height - 185`. The draft line keeps today's condition,
+  `manifest.get("backend", "gemini") != "gemini"`. Nothing is drawn at a
   fixed height after the title.
 - Overflow: `_write_pdf` returns `(pdf_bytes, overflow)`, `overflow` a list of
   page labels (`"title"` or the panel id) where text went below `margin`.

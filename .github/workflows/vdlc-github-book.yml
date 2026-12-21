@@ -287,6 +287,8 @@ jobs:
     needs: [resolve, review-script]
     runs-on: ubuntu-latest
     if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.review-script.result == 'success' && needs.resolve.outputs.start != 'pictures' && needs.resolve.outputs.start != 'book' }}
+    env:
+      VDLC_IMAGE_BACKEND: ${{ needs.resolve.outputs.backend }}
     concurrency:
       group: vdlc-${{ needs.resolve.outputs.film }}
       cancel-in-progress: false
@@ -342,6 +344,8 @@ jobs:
     needs: [resolve, review-refs]
     runs-on: ubuntu-latest
     if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.review-refs.result == 'success' && needs.resolve.outputs.start != 'book' }}
+    env:
+      VDLC_IMAGE_BACKEND: ${{ needs.resolve.outputs.backend }}
     concurrency:
       group: vdlc-${{ needs.resolve.outputs.film }}
       cancel-in-progress: false
@@ -395,6 +399,8 @@ jobs:
     needs: [resolve, review-refs, pictures]
     runs-on: ubuntu-latest
     if: ${{ !cancelled() && needs.resolve.result == 'success' && (needs.pictures.result == 'success' || (needs.pictures.result == 'skipped' && needs.review-refs.result == 'success' && needs.resolve.outputs.start == 'book')) }}
+    env:
+      VDLC_IMAGE_BACKEND: ${{ needs.resolve.outputs.backend }}
     concurrency:
       group: vdlc-${{ needs.resolve.outputs.film }}
       cancel-in-progress: false
@@ -452,12 +458,23 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FILM: ${{ needs.resolve.outputs.film }}
+          BACKEND: ${{ needs.resolve.outputs.backend }}
         run: |
           set -euo pipefail
+          PR_TITLE="VDLC Picture Book: $FILM"
+          PR_SKETCH_NOTE=""
+          if [ "${BACKEND}" = "sketch" ]; then
+            PR_TITLE="VDLC Picture Book (sketch draft): $FILM"
+            PR_SKETCH_NOTE="The pictures are the notebook sketches."
+          fi
+          PR_BODY="Automated picture-book build for films/$FILM. The book is \`films/$FILM/book/book.pdf\` (also the \`book-pdf\` artifact of run ${{ github.run_id }}); \`book/book.json\` is the manifest for the vision stage."
+          if [ -n "$PR_SKETCH_NOTE" ]; then
+            PR_BODY="$PR_SKETCH_NOTE"$'\n\n'"$PR_BODY"
+          fi
           open="$(gh pr list --head "vdlc/$FILM" --base main --state open --json number --jq 'length')"
           if [ "$open" != "0" ]; then
             echo "Pull request already exists for vdlc/$FILM"
           else
-            gh pr create --base main --head "vdlc/$FILM" --title "VDLC Picture Book: $FILM" --body "Automated picture-book build for films/$FILM. The book is \`films/$FILM/book/book.pdf\` (also the \`book-pdf\` artifact of run ${{ github.run_id }}); \`book/book.json\` is the manifest for the vision stage."
+            gh pr create --base main --head "vdlc/$FILM" --title "$PR_TITLE" --body "$PR_BODY"
           fi
           echo "### Pull request for \`vdlc/$FILM\` is open; the PDF is the \`book-pdf\` artifact." >> "$GITHUB_STEP_SUMMARY"

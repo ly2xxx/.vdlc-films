@@ -240,7 +240,8 @@ def test_final_job_opens_pr_and_uploads_artifact():
     assert upload["with"]["path"] == f"films/{FILM_EXPR}/book/book.pdf"
     run = next(run for run in _runs(job) if "gh pr create" in run)
     assert 'gh pr create --base main --head "vdlc/$FILM"' in run
-    assert '--title "VDLC Picture Book: $FILM"' in run
+    assert 'PR_TITLE="VDLC Picture Book: $FILM"' in run
+    assert '--title "$PR_TITLE"' in run
     assert "needs.book.result == 'success'" in job["if"]
 
 
@@ -438,3 +439,29 @@ def test_resolve_invalid_image_backend_fails(tmp_path):
     assert result.returncode != 0
     assert "Invalid image_backend: wat" in result.stderr
     assert "backend" not in outputs
+
+
+def _job(job_id):
+    return load_workflow()["jobs"][job_id]
+
+
+def _pr_create_run():
+    job = _job("pull-request")
+    return next(step["run"] for step in job["steps"] if "gh pr create" in step.get("run", ""))
+
+
+def test_refs_pictures_book_receive_resolved_backend():
+    for job_id in ("refs", "pictures", "book"):
+        assert _job(job_id)["env"]["VDLC_IMAGE_BACKEND"] == "${{ needs.resolve.outputs.backend }}"
+
+
+def test_final_pr_title_and_body_for_sketch_backend():
+    run = _pr_create_run()
+    assert "VDLC Picture Book (sketch draft): $FILM" in run
+    assert "The pictures are the notebook sketches." in run
+    assert '--title "$PR_TITLE"' in run
+    assert '--body "$PR_BODY"' in run
+
+
+def test_final_pr_title_for_gemini_backend():
+    assert 'PR_TITLE="VDLC Picture Book: $FILM"' in _pr_create_run()

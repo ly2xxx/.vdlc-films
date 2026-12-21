@@ -1,0 +1,206 @@
+# VDLC quality control and illustrations
+
+Asked for by Yang on Dec 21, 2026, after the first three sketch-draft books.
+The book file is named after the story. Before the pull request opens, the
+Claude session driving the run checks the story and layout, fixes small text
+faults, reports the rest, and where it can draws a comic-style illustration
+below each notebook sketch: a storyboard a person can follow before video.
+Built in 4 pieces, in order: 1–3 are SDLC features here; 4 is a skill change
+in `ly2xxx/vdlc-plugin`, outside the pipeline. Each piece extends the code the
+earlier ones merged, never redesigns it.
+
+## Rules for every piece
+
+- **Extend, don't redesign**: the rules in `docs/vdlc-book.md#rules-for-every-piece`
+  and `docs/vdlc-draft.md#rules-for-every-piece` still hold (package `vdlc/`, report
+  and exit codes 0/1/2, files only inside the repo, "exists" unless `--force`,
+  sketch backend makes no model calls). The one change Yang decided: the
+  driving Claude session may add SVG illustrations (piece 4). The engine never
+  calls a model to draw them; it only lays out files it finds.
+- **Who may do what**: the driving session may edit `narration` and `gloss`
+  text in `book/script.json`, fix typos, add `book/illustrations/<panel>.svg`
+  and write `book/qc.md`. It never changes panel ids, the panel count, speakers,
+  dialogue `line`s, scene files or cards. Anything bigger goes into `qc.md` as
+  a finding for the author. Yang merges every pull request.
+- **Tests**: pytest in `tests/`, one file per module, no network, no keys; use
+  the `vault` fixture in `tests/conftest.py` and the helpers in
+  `tests/test_book.py` (`_film`, `_write_script`, `_write_checks`,
+  `_write_picture`, `_record_draw_text`). Workflow tests go in
+  `tests/test_workflow.py` and use `jobs_by_name`, `needs_of`, `_simulate`.
+  Every existing test keeps passing; a test that pins `book.pdf` or a job name
+  this epic changes is updated in the same piece.
+- **Never in scope**: video, paid image calls, an `ANTHROPIC_API_KEY`, the
+  engine calling any model for QC or drawing, changing the default vision
+  model, `vdlc-review` reviewer settings.
+
+## Facts the plan must not guess
+
+Read from the code on 2026-12-21 (main at 2a6674e). Use these exactly.
+
+- `vdlc/book.py` `book_film(film_path, force=False, allow_failed=False) ->
+  (Report, bool)` writes `book/book.pdf` and `book/book.json`; when neither is
+  forced and both exist it adds row `ok`, `exists`, "book.pdf and book.json
+  already exist". The manifest is `{film, title, logline, pages, backend}`;
+  a page is `{page, panel, scene, layer, picture, narration, dialogue, shot,
+  check}` with `picture` from `_picture_repo_path(film_name, panel_id)` =
+  `films/<film>/book/pictures/<panel>.jpg`.
+- `vdlc/book.py` `_write_pdf(title, logline, manifest, film_path) -> bytes`,
+  A5, `margin = 36`, `text_width = width - 2 * margin`. Title page: title at
+  24 pt with one `c.drawString(margin, height - 120, title)` (no wrapping, so
+  long titles run off the page); logline with `_draw_text` at `height - 150`,
+  12 pt, leading 15; draft line "Sketch draft: pictures are the notebook
+  sketches" at a fixed `height - 180`, 11 pt, so it overprints a logline of
+  three or more lines (seen in films 002 and 003). Panel page: picture fitted
+  by `_fit_size(iw, ih, text_width, 300)` from `y = height - margin`, then
+  `y -= draw_h + 18`, narration 11 pt leading 14, `y -= 4`, then each dialogue
+  item as `f"{speaker}: {line}"` and, when present, the gloss italic 10 pt at
+  `margin + 12`. Nothing checks the bottom margin.
+- `_draw_text(c, text, x, y, font_size=11, italic=False, max_width=348,
+  leading=14) -> float` draws wrapped lines with `_wrap` and returns the `y`
+  below the last line. `_font_for(text, italic)` picks `STSong-Light` for Han.
+- `tests/test_book.py`: `_outputs(film)` returns `book/book.pdf` and
+  `book/book.json`; a test asserts the draft line's `y == A5[1] - 180`.
+- `.github/workflows/vdlc-github-book.yml`: last jobs `book` ("5 · Book
+  PDF") and `pull-request` ("6 · ✋ Open the pull request", `environment:
+  vdlc-review`, `needs: [resolve, book]`). The book job checks out
+  `vdlc/<film>` and the engine into `.vdlc-engine`, installs its
+  requirements, runs `python -m vdlc book`, then "Commit and push" (env
+  `STAGE`; commit `vdlc: $STAGE $FILM`, push `HEAD:vdlc/$FILM`): copy those
+  steps. Concurrency group `vdlc-${{ needs.resolve.outputs.film }}`. The PR
+  job uploads `book-pdf` from `films/<film>/book/book.pdf`; with an open PR it
+  only echoes "Pull request already exists".
+- `tests/test_workflow.py` pins `EXPECTED_NAMES`, each job needing the one
+  before and `resolve`, exactly 4 `vdlc-review` jobs, the artifact path, the
+  top-level `env` and the `workflow_call` inputs. `_evaluate` knows only
+  `needs.X.result`, `needs.resolve.outputs.start`, `==`, `!=`, `&&`, `||`,
+  `!cancelled()`.
+- `tests/test_readme.py` `test_outputs_lists_committed_and_excluded` requires
+  `films/<film>/book/book.pdf` in README `## Outputs`.
+- svglib 2.6.0 (installed source `svglib/svglib.py`; requires cssselect2,
+  lxml, tinycss2): `svg2rlg(path, resolve_entities=False) -> Drawing | None`.
+  It returns `None` for a missing or unparsable file and a Drawing with
+  `width == height == 0` for an `<svg>` with no size. Size in px becomes pt
+  (400×300 px → 300×225). Scale with `d.scale(s, s); d.width *= s; d.height
+  *= s`, draw with `reportlab.graphics.renderPDF.draw(d, c, x, y)` (`x, y` is
+  the bottom-left). Works with `reportlab>=5.1.3`.
+
+## Done
+
+Nothing yet.
+
+## Piece 1: Story-named book and a title page that fits
+
+The book is saved as `book/<story-name>.pdf`, and no text overlaps or runs off
+the page.
+
+- `book_slug(title: str, fallback: str) -> str` in `vdlc/book.py`: NFKD,
+  drop non-ASCII, lowercase, runs of `[^a-z0-9]` become `-`, strip `-`, cut to
+  60 characters, strip `-` again; empty → `fallback` (the film folder name).
+  "The Banking Job" → `the-banking-job`; a Han-only title → the film name.
+- `book_film` writes `book/<slug>.pdf` and adds `"pdf": "<slug>.pdf"` to
+  `book.json`. "exists" now means: not `--force`, `book.json` parses, has
+  `pdf`, and that file exists; the row reads "<slug>.pdf and book.json already
+  exist". An older `book.json` without `pdf` is rebuilt. After writing, it
+  deletes `book/book.pdf` and the PDF the previous `book.json` named, when
+  either differs from the new name.
+- Title page: the title wraps with `_draw_text` at 24 pt, leading 28, from
+  `height - 120`; the logline starts 10 pt below the title's last line; the
+  draft line starts 12 pt below the logline's last line. Nothing is drawn at a
+  fixed height after the title.
+- Overflow: `_write_pdf` returns `(pdf_bytes, overflow)`, `overflow` a list of
+  page labels (`"title"` or the panel id) where text went below `margin`.
+  `book_film` adds one `warn` row per entry, item `panel <id> layout` (or
+  `title page layout`), detail "text runs past the bottom margin". It never
+  changes the exit code.
+- The PR job's artifact path becomes `films/<film>/book/*.pdf`, and its body
+  names `book.json`'s `pdf` instead of `book.pdf`. README `## Outputs` lists
+  `films/<film>/book/<story-name>.pdf` (`tests/test_readme.py` follows).
+- Tests (`tests/test_book.py`): slug cases (punctuation, accents, Han only,
+  80 characters); `pdf` key and file; legacy `book.pdf` removed; exists and
+  force with the new name; a 120-character title and 3-line logline stay on
+  the page with the draft line below (`_record_draw_text`); a panel with many
+  dialogue lines gives the layout warn row.
+
+## Piece 2: Illustrations in the book
+
+When `book/illustrations/<panel>.svg` exists, its page shows the sketch on top,
+the illustration below, and the narration in a comic caption box.
+
+- `requirements.txt` adds `svglib>=2.6.0`.
+- `_illustration_target(film_path, panel_id)` =
+  `film/book/illustrations/<panel>.svg`; `_illustration_repo_path(film_name,
+  panel_id)` = `films/<film>/book/illustrations/<panel>.svg`. Each manifest
+  page gets `"illustration"`: that repo path when the file is used, else `null`.
+- `_load_illustration(path) -> Drawing | None` calls `svg2rlg(str(path))` and
+  returns `None` when the file is over 1 MB, the result is `None`, `width` or
+  `height` is not > 0, or any exception is raised. A file that exists but
+  loads `None` gives a `warn` row `panel <id> illustration` "unreadable SVG,
+  page drawn without it"; the page is drawn as before.
+- Illustrated page layout: sketch fitted into `text_width` × 140 from the top;
+  10 pt gap; illustration scaled up or down to fit `text_width` × 220,
+  aspect kept, centred; 12 pt gap; narration
+  inside a caption box: a rectangle `margin - 4` … `width - margin + 4` wide,
+  0.75 pt black stroke, fill white, 6 pt padding, height from the wrapped line
+  count; then dialogue as today. Pages without an illustration are unchanged.
+- `book_film` adds an `ok` row `illustrations` "N of M panels illustrated"
+  when N > 0.
+- Tests: a 400×300 SVG written by the test → manifest path set and
+  `renderPDF.draw` called once (monkeypatch); malformed, size-less and >1 MB
+  files → warn row and `null`; no illustrations → layout as piece 1;
+  `test_requirements_lists_svglib`.
+
+## Piece 3: Quality-control wait in the workflow
+
+The run pauses before the pull request so the driving session can check the
+book, then rebuilds it and opens the pull request with the QC report.
+
+- New job `qc`, name `6 · ⏸ Quality control`, `needs: [resolve, book]`, no
+  environment, same concurrency group, `timeout-minutes: 360`, `if: ${{
+  !cancelled() && needs.resolve.result == 'success' && needs.book.result ==
+  'success' }}`. Job env `VDLC_QC_MINUTES: ${{ vars.VDLC_QC_MINUTES || '60'
+  }}`; the top-level `env` dict is unchanged. Output `qc`: `done`, `timeout`
+  or `skipped`.
+- Steps: check out `vdlc/<film>` (fetch-depth 0); a value that is not a whole
+  number from 0 to 300 fails the job with a message naming
+  `VDLC_QC_MINUTES`; `0` sets `qc=skipped`. Otherwise record `START=$(git
+  rev-parse HEAD)`, write to the step summary "Waiting up to N minutes for
+  films/<film>/book/qc.md on vdlc/<film>", and every 30 s `git fetch origin
+  "vdlc/$FILM"` and test `git log --format=%H "$START..FETCH_HEAD" --
+  "films/$FILM/book/qc.md"`. Found → `git merge --ff-only FETCH_HEAD`, check
+  out the engine and install requirements as the book job does, run `python -m
+  vdlc book "films/$FILM" --force`, commit and push as the book job does with
+  `STAGE: qc`, `qc=done`. Deadline → `qc=timeout`, job succeeds. A failed
+  rebuild fails the job (no PR).
+- `pull-request` becomes `7 · ✋ Open the pull request`, `needs: [resolve,
+  qc]`, condition on `needs.qc.result == 'success'`. Body starts with
+  `films/<film>/book/qc.md`'s text when `qc == 'done'`, else "Not
+  quality-checked: no qc.md arrived within N minutes." (timeout) or "Quality
+  control skipped (VDLC_QC_MINUTES=0)." When the PR exists it runs `gh pr
+  edit "vdlc/$FILM" --body "$PR_BODY"`.
+- `qc.md` format: `# Quality control: <film>`, a line `Verdict: ready` or
+  `Verdict: needs author`, `## Changes made`, `## Findings for the author`.
+- README: a `## Quality control` section (what the wait is, the variable,
+  `qc.md` format, the timeout); the header comment lists `VDLC_QC_MINUTES`.
+- Tests: `EXPECTED_NAMES`, needs chain, 4 `vdlc-review` jobs, qc env,
+  output and timeout; `_simulate` skips the PR job when `qc` fails; the poll
+  text; `gh pr edit`; `tests/test_readme.py` checks the new section.
+
+## Piece 4: Quality control in the vdlc-github-book skill (ly2xxx/vdlc-plugin)
+
+The skill that watches a run does the QC and illustrations when the run waits.
+
+- In `plugins/vdlc-github/skills/vdlc-github-book/SKILL.md`, a step "Quality
+  control" runs when job `6 · ⏸ Quality control` is in progress: fetch
+  `vdlc/<film>`, read `book.json` and its `pdf`, render every page to an image
+  and look at it, read `script.json`, the scene files and the sketches.
+- Check: text overlap or overflow, title page, narration matching the sketch
+  and scene, gloss meaning, typos, story order. Fix only what the rules allow;
+  everything else is a finding.
+- Illustrations, when the model can: one `book/illustrations/<panel>.svg` per
+  panel, drawn after looking at the panel's sketch: `viewBox="0 0 800 600"`
+  with `width="800" height="600"`, ink outlines and flat fills in the style
+  card's palette, characters as the cards describe; no text, `<filter>`,
+  `<image>`, `<script>`, external links or entities; under 200 KB.
+- Write `qc.md` in the piece 3 format and push one commit `vdlc: qc <film>` to
+  `vdlc/<film>` before the wait ends; then keep watching until the PR opens.
+- `tests/test_manifest.py` still passes.

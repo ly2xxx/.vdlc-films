@@ -134,6 +134,22 @@ Read from the code on 2026-12-21 (main at c88681f, after piece 2). Use these exa
   illustration` warn row; illustrated pages: sketch (140), SVG (≤220), caption
   box. Test helpers `_write_illustration`, `_write_sized_picture`,
   `_record_svg_draws`, `_record_texts`. 323 tests.
+- Piece 3 (PR 101, feature 014): `vdlc-github-book.yml`: book job output
+  `sha`; job `qc` (`6 · ⏸ Quality control`, `VDLC_QC_MINUTES`, default 60,
+  0 skips) polls `vdlc/<film>` every 30 s for a commit after the book's that
+  touches `book/qc.md`, fast-forwards, rebuilds with `--force` and pushes;
+  outputs `qc` (`done`, `timeout`, `skipped`) and `minutes`. The pull-request
+  job needs `qc` and starts the body with `qc.md` or a not-checked note; an
+  open PR is updated with `gh pr edit`. README Quality control section. 338
+  tests.
+- Piece 4 (ly2xxx/vdlc-plugin PR 4, plugin 0.3.0): `vdlc-github-book` step
+  4 Quality control (render pages with pymupdf, check, fix narration and
+  glosses only, draw SVGs, write `qc.md`, push one `vdlc: qc <film>` commit,
+  follow job 6) and step 5 Report; setup skill lists `VDLC_QC_MINUTES`.
+- Live run (Dec 21, 2026, yang_film_studio run 50763987264, film
+  003-banking-job, `start: book`): the QC commit landed in under a minute,
+  job 6 rebuilt the book with 13 of 13 panels illustrated, job 7 opened
+  yang_film_studio PR 7 with `qc.md` first (`Verdict: needs author`).
 
 ## Piece 1: Story-named book and a title page that fits
 

@@ -245,6 +245,7 @@ def test_final_job_opens_pr_and_uploads_artifact():
     assert 'PR_TITLE="VDLC Picture Book: $FILM"' in run
     assert '--title "$PR_TITLE"' in run
     assert "needs.qc.result == 'success'" in job["if"]
+    assert 'gh pr edit "vdlc/$FILM" --body "$PR_BODY"' in run
 
 
 def test_concurrency_groups():
@@ -618,3 +619,16 @@ def test_qc_wait_zero_skips(tmp_path, value):
     result, output = _run_wait_script(tmp_path, value)
     assert result.returncode == 0
     assert output.splitlines() == ["minutes=0", "qc=skipped"]
+
+
+def test_pull_request_body_starts_with_qc_note():
+    pr = _job("pull-request")
+    step = next(s for s in pr["steps"] if s.get("name") == "Open pull request")
+    assert step["env"]["QC"] == "${{ needs.qc.outputs.qc }}"
+    assert step["env"]["QC_MINUTES"] == "${{ needs.qc.outputs.minutes }}"
+    run = step["run"]
+    assert 'QC_NOTE="$(cat "films/$FILM/book/qc.md")"' in run
+    assert 'Not quality-checked: no qc.md arrived within $QC_MINUTES minutes.' in run
+    assert 'Quality control skipped (VDLC_QC_MINUTES=0).' in run
+    assert '''PR_BODY="$(printf '%s\\n\\n%s' "$QC_NOTE" "$PR_BODY")"''' in run
+    assert 'gh pr edit "vdlc/$FILM" --body "$PR_BODY"' in run

@@ -4,6 +4,7 @@ import argparse
 import re
 from pathlib import Path
 
+from vdlc.answers import answers_film
 from vdlc.book import BookInputError, book_film
 from vdlc.canvas import CanvasInputError, canvas_film
 from vdlc.config import ConfigError
@@ -80,6 +81,8 @@ def build_parser() -> argparse.ArgumentParser:
     book.add_argument("--allow-failed", dest="allow_failed", action="store_true")
     questions = commands.add_parser("questions", help="Write the author questions file for a film.")
     questions.add_argument("film")
+    answers = commands.add_parser("answers", help="Apply the author's answers to a film.")
+    answers.add_argument("film")
     return parser
 
 
@@ -100,6 +103,8 @@ def main(argv: list[str] | None = None) -> int:
             report, clean = book_film(args.film, force=args.force, allow_failed=args.allow_failed)
         elif args.command == "questions":
             report, clean = questions_film(args.film)
+        elif args.command == "answers":
+            report, clean = answers_film(args.film)
         else:
             return 2
     except (

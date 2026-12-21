@@ -27,3 +27,16 @@ Deviations:
 - `test_manifest_shape_and_repo_relative_paths` pins the manifest's exact keys; `cast` is added to its set, as the plan allows. The design's Piece 3 section didn't name that test, but the new manifest key can't be added otherwise.
 - The tests read `row.note` (the `ReportRow` field) where the plan wrote `.detail`.
 - Extra test `test_cast_manifest_from_script_cards`: the cast comes from the script's real `characters` and `props`, not only the stubbed `selected_ids`.
+
+## Phase 3: Cast pages, page shift, and layout warning
+
+Files changed: `vdlc/book.py`, `tests/test_book.py`.
+
+Verify: `python -m pytest tests/test_book.py -v -k 'cast_page'`: 8 passed. `sdlc_stage.py verify --phase 3` exit 0. Full suite: 502 passed.
+
+Deviations:
+- `finish_page` is a closure inside `_write_pdf`, so it cannot be monkeypatched. `test_cast_page_layout_problem_uses_cast_item` patches `vdlc.book.layout_problems` instead: it sees the Cast page's boxes (the kit as a `picture` box, each name as a `text` box) and its problem comes back as `cast page layout`, not `panel cast layout`.
+- The page numbers live in the `page` key that `_build_pages` writes (there is no `number` key). The shift is done in `book_film` after `manifest["cast"]` is set, not in `_write_pdf`, because tests replace `_write_pdf` with a stub.
+- Names come from the front matter of `cards/**/*.md` (`_card_names`), not from `load_film`: tests call `_write_pdf` on films that `load_film` cannot load. A card with no name is labelled by its id.
+- The kit is loaded with the existing `_load_illustration` (svg2rlg with errors caught) rather than a bare `svg2rlg`; the heading goes through `draw_checked` so it gets a layout box. The overflow and problem rows share one `_layout_item` helper.
+- Extra tests: the id fallback label, and seven kits making two Cast pages.

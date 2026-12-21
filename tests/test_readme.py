@@ -71,8 +71,9 @@ def test_outputs_lists_committed_and_excluded():
     section = _section("Outputs")
     for path in ["films/<film>/book/script.json", "films/<film>/book/checks.json",
                  "films/<film>/book/pictures/<panel>.jpg", "films/<film>/book/book.json",
-                 "films/<film>/book/book.pdf", "cards/refs/*.jpg"]:
+                 "films/<film>/book/<story-name>.pdf", "cards/refs/*.jpg"]:
         assert f"`{path}`" in section
+    assert "`films/<film>/book/book.pdf`" not in section
     for pattern in ["*.png", "*.mp4", "*.mov", "*.wav"]:
         assert f"`{pattern}`" in section
         assert pattern in (ROOT / ".gitignore").read_text(encoding="utf-8")

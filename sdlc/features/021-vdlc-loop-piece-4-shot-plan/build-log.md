@@ -25,3 +25,11 @@ Deviations:
 - An `OSError` or `ValueError` from the second call also ends in the default plan (covered by `test_shots_film_defaults_when_retry_call_fails`).
 - `shots.json` is written with `indent=2`, like `book.json`.
 - The two `OSError`/`ValueError` tests are one parametrized test.
+
+## Phase 3: Shots CLI subcommand
+
+Files changed: `vdlc/__main__.py`, `tests/test_shots.py`.
+
+Verify: `python -m pytest tests/test_shots.py -v`: 55 passed. `sdlc_stage.py verify --phase 3` exit 0. Full suite: 558 passed.
+
+Deviations: the fake `chat` keeps the real signature (with `images=()`). Extra tests: the plan is reused without `--force` and replaced with it; a missing `script.json` and a malformed one exit 2 and write nothing.

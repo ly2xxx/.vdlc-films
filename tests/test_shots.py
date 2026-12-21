@@ -326,3 +326,77 @@ def test_shots_film_missing_film_scenes_or_script_raises_file_not_found(vault, m
     with pytest.raises(FileNotFoundError):
         shots_film(film, post_json=_never_post)
     assert not (film / "book/shots.json").exists()
+
+
+# CLI
+
+from vdlc.__main__ import build_parser, main  # noqa: E402
+
+
+def _patch_chat(monkeypatch, replies, calls):
+    def fake(prompt, model, images=(), as_json=True, post_json=None):
+        calls.append(prompt)
+        return replies.pop(0)
+    monkeypatch.setattr("vdlc.shots.chat", fake)
+
+
+def test_build_parser_adds_shots_command():
+    args = build_parser().parse_args(["shots", "films/001-walter-dad", "--force"])
+    assert (args.command, args.film, args.force) == ("shots", "films/001-walter-dad", True)
+    assert build_parser().parse_args(["shots", "films/001-walter-dad"]).force is False
+
+
+def test_main_shots_writes_plan_and_exits_zero(vault, monkeypatch, capsys):
+    film = _film(vault)
+    _two_panels(film)
+    calls = []
+    _patch_chat(monkeypatch, [_valid("p1", "p2")], calls)
+    assert main(["shots", FILM]) == 0
+    assert _plan(film)["source"] == "ollama"
+    assert "2 shots, 8 s" in capsys.readouterr().out
+
+
+def test_main_shots_reuses_plan_without_force(vault, monkeypatch, capsys):
+    film = _film(vault)
+    _two_panels(film)
+    calls = []
+    _patch_chat(monkeypatch, [_valid("p1", "p2"), _valid("p1", "p2", seconds=6)], calls)
+    assert main(["shots", FILM]) == 0
+    assert main(["shots", FILM]) == 0
+    assert len(calls) == 1
+    assert main(["shots", FILM, "--force"]) == 0
+    assert len(calls) == 2
+    assert _plan(film)["seconds"] == 12
+
+
+def test_main_shots_default_warn_exits_zero(vault, monkeypatch, capsys):
+    film = _film(vault)
+    _two_panels(film)
+    calls = []
+    _patch_chat(monkeypatch, [{"shots": []}, {"shots": []}], calls)
+    assert main(["shots", FILM]) == 0
+    assert _plan(film)["source"] == "default"
+    out = capsys.readouterr().out
+    assert "warn" in out and "shots" in out and "default plan" in out
+
+
+def test_main_shots_missing_input_exits_two_and_writes_nothing(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["shots", str(tmp_path / "missing")]) == 2
+    out = capsys.readouterr().out
+    assert "input" in out
+    assert not (tmp_path / "missing/book/shots.json").exists()
+
+
+def test_main_shots_missing_script_exits_two(vault, capsys):
+    assert main(["shots", FILM]) == 2
+    assert "script" in capsys.readouterr().out
+    assert not (_film(vault) / "book/shots.json").exists()
+
+
+def test_main_shots_malformed_script_exits_two(vault, capsys):
+    film = _film(vault)
+    (film / "book").mkdir(parents=True, exist_ok=True)
+    (film / "book/script.json").write_text(json.dumps({"title": "T"}), encoding="utf-8")
+    assert main(["shots", FILM]) == 2
+    assert not (film / "book/shots.json").exists()

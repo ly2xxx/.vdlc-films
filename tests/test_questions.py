@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from vdlc.questions import GUESS, Question, collect_questions, read_questions, render_questions
+from vdlc.questions import GUESS, Question, collect_questions, questions_film, read_questions, render_questions
 from vdlc.vault import load_film
 
 TITLE_QUESTION = 'The title is "001 walter-dad", the folder name. What is the story\'s title?'
@@ -138,3 +138,82 @@ def test_render_then_read_round_trips(tmp_path):
     path = tmp_path / "q.md"
     path.write_text(render_questions("f", questions), encoding="utf-8")
     assert read_questions(path) == questions
+
+
+def _question_row(report):
+    return next(row for row in report.rows if row.item == "questions")
+
+
+def _counts(text: str) -> tuple[int, int]:
+    answers = [line[len("Answer:"):].strip() for line in text.splitlines() if line.startswith("Answer:")]
+    open_count = sum(1 for a in answers if not a)
+    return open_count, len(answers) - open_count
+
+
+def test_questions_film_creates_file_and_reports(vault):
+    film = _film(vault)
+    report, clean = questions_film(film)
+    path = film / "questions.md"
+    assert clean is True
+    assert path.exists()
+    assert path.read_text(encoding="utf-8").startswith("# Questions for the author: 001-walter-dad")
+    collected = collect_questions(load_film(film))
+    assert [q.id for q in read_questions(path)] == [q.id for q in collected]
+    row = _question_row(report)
+    assert (row.status, row.item, row.note) == ("ok", "questions", f"{len(collected)} open, 0 answered")
+
+
+def test_questions_film_keeps_answer_by_id(vault):
+    film = _film(vault)
+    questions_film(film)
+    path = film / "questions.md"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("Answer: \n", "Answer: A better title\n", 1), encoding="utf-8")
+    report, _ = questions_film(film)
+    title = next(q for q in read_questions(path) if q.id == "title")
+    assert title.answer == "A better title"
+    assert _question_row(report).note.endswith(" 1 answered")
+
+
+def test_questions_film_keeps_unapplied_notes_and_drops_applied_and_stale(vault):
+    film = _film(vault)
+    (film / "questions.md").write_text(
+        "# Questions for the author: 001-walter-dad\n\n"
+        "## note-open\n\nScene: 3\nQuestion: Who is possessed?\nAnswer: \n\n"
+        "## note-applied\n\nScene: 3\nQuestion: Old?\nAnswer: yes\nStatus: applied\n\n"
+        "## stale\n\nScene: 3\nLine: old [guess]\nAnswer: \n",
+        encoding="utf-8",
+    )
+    questions_film(film)
+    ids = [q.id for q in read_questions(film / "questions.md")]
+    assert "note-open" in ids
+    assert "note-applied" not in ids
+    assert "stale" not in ids
+    assert ids[-1] == "note-open"
+
+
+def test_questions_film_no_scenes_writes_without_guess(vault):
+    film = _film(vault)
+    for scene in (film / "scenes").iterdir():
+        scene.unlink()
+    report, clean = questions_film(film)
+    assert clean is True
+    assert (film / "questions.md").exists()
+    assert not any(q.kind == "guess" for q in read_questions(film / "questions.md"))
+    row = _question_row(report)
+    assert (row.status, row.item) == ("ok", "questions")
+    assert row.note.endswith(" answered") and " open, " in row.note
+
+
+def test_questions_film_reports_open_and_answered_counts(vault):
+    film = _film(vault)
+    questions_film(film)
+    path = film / "questions.md"
+    text = path.read_text(encoding="utf-8")
+    text = text.replace("Answer: \n", "Answer: one\n", 1).replace("Answer: \n", "Answer: two\n", 1)
+    path.write_text(text, encoding="utf-8")
+    report, _ = questions_film(film)
+    open_count, answered_count = _counts(path.read_text(encoding="utf-8"))
+    assert answered_count == 2
+    assert _question_row(report).note == f"{open_count} open, {answered_count} answered"
+

@@ -159,3 +159,10 @@ def test_quality_control_mentions_answering_questions():
 def test_author_questions_mentions_equal_lines_share_one_question():
     assert "Equal lines in one scene share one question" in _section("Quality control")
 
+
+
+def test_quality_control_mentions_character_kit():
+    section = _section("Quality control")
+    assert "**Character kit**" in section
+    assert "cards/kit/<card-id>.svg" in section
+    assert "Cast page" in section

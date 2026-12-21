@@ -18,10 +18,13 @@ from reportlab.pdfgen import canvas
 from svglib.svglib import svg2rlg
 
 from vdlc.config import load_config, resolve_backend
+from vdlc.layout import Box, layout_problems, text_line_box
 from vdlc.report import Report
 from vdlc.script import has_han
 
 DIALOGUE_KEYS = {"speaker", "line", "gloss"}
+# Space from the caption box to the first dialogue baseline on an illustrated page.
+CAPTION_DIALOGUE_GAP = 18
 
 
 def book_slug(title: str, fallback: str) -> str:
@@ -221,16 +224,23 @@ def _draw_text(
     italic: bool = False,
     max_width: float = 348,
     leading: float = 14,
+    boxes: list | None = None,
+    label: str = "text",
 ) -> float:
     font_name = _font_for(text, italic)
     c.setFont(font_name, font_size)
     for line in _wrap(text, font_name, font_size, max_width):
         c.drawString(x, y, line)
+        if boxes is not None:
+            box = text_line_box(label, line, x, y, font_name, font_size)
+            if box is not None:
+                boxes.append(box)
         y -= leading
     return y
 
 
-def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Path) -> tuple[bytes, list[str]]:
+def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Path,
+               problems: list | None = None) -> tuple[bytes, list[str]]:
     pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=A5, pageCompression=0)
@@ -238,23 +248,33 @@ def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Pa
     margin = 36
     text_width = width - 2 * margin
     overflow: list[str] = []
+    page_boxes: list[Box] = []
 
     def draw_checked(page_label: str, text: str, x: float, y: float, font_size: float = 11,
-                     italic: bool = False, leading: float = 14, max_width: float = text_width) -> float:
+                     italic: bool = False, leading: float = 14, max_width: float = text_width,
+                     label: str = "text") -> float:
         y_after = _draw_text(c, text, x, y, font_size=font_size, italic=italic, max_width=max_width,
-                             leading=leading)
+                             leading=leading, boxes=page_boxes, label=label)
         # _draw_text returns one leading below its last baseline.
         if y_after + leading < margin and page_label not in overflow:
             overflow.append(page_label)
         return y_after
 
+    def finish_page(page_label: str) -> None:
+        # Check the page's boxes, then start the next page with an empty list.
+        if problems is not None:
+            for text in layout_problems(page_boxes):
+                problems.append((page_label, text))
+        page_boxes.clear()
+        c.showPage()
+
     # Each block starts below the y the previous block returned, never at a fixed height.
-    y = draw_checked("title", title, margin, height - 120, font_size=24, leading=28)
-    y = draw_checked("title", logline, margin, y - 10, font_size=12, leading=15)
+    y = draw_checked("title", title, margin, height - 120, font_size=24, leading=28, label="title")
+    y = draw_checked("title", logline, margin, y - 10, font_size=12, leading=15, label="logline")
     if manifest.get("backend", "gemini") != "gemini":
         draw_checked("title", "Sketch draft: pictures are the notebook sketches", margin, y - 12,
-                     font_size=11, leading=14)
-    c.showPage()
+                     font_size=11, leading=14, label="draft line")
+    finish_page("title")
     for page in manifest["pages"]:
         label = str(page["panel"])
         picture_path = film_path / "book" / "pictures" / f"{page['panel']}.jpg"
@@ -270,6 +290,8 @@ def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Pa
                 draw_w, draw_h = _fit_size(iw, ih, text_width, 140)
                 c.drawImage(img, (width - draw_w) / 2, y - draw_h, width=draw_w, height=draw_h,
                             preserveAspectRatio=True, mask="auto")
+                page_boxes.append(Box("picture", "picture", (width - draw_w) / 2, y - draw_h,
+                                      (width - draw_w) / 2 + draw_w, y))
                 y = y - draw_h - 10
             d = illustration
             s = min(text_width / d.width, 220 / d.height)
@@ -277,6 +299,8 @@ def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Pa
             d.width *= s
             d.height *= s
             renderPDF.draw(d, c, (width - d.width) / 2, y - d.height)
+            page_boxes.append(Box("illustration", "illustration", (width - d.width) / 2, y - d.height,
+                                  (width - d.width) / 2 + d.width, y))
             y = y - d.height - 12
             lines = _wrap(page["narration"], _font_for(page["narration"]), 11, text_width)
             box_h = len(lines) * 14 + 12
@@ -284,9 +308,10 @@ def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Pa
             c.setStrokeColorRGB(0, 0, 0)
             c.setLineWidth(0.75)
             c.rect(margin - 4, y - box_h, text_width + 8, box_h, stroke=1, fill=1)
+            page_boxes.append(Box("caption", "caption", margin - 4, y - box_h, margin - 4 + text_width + 8, y))
             c.setFillColorRGB(0, 0, 0)
-            draw_checked(label, page["narration"], margin, y - 16, font_size=11, leading=14)
-            y = y - box_h - 18
+            draw_checked(label, page["narration"], margin, y - 16, font_size=11, leading=14, label="narration")
+            y = y - box_h - CAPTION_DIALOGUE_GAP
         else:
             if picture_path.is_file():
                 img = ImageReader(str(picture_path))
@@ -294,18 +319,21 @@ def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Pa
                 draw_w, draw_h = _fit_size(iw, ih, text_width, 300)
                 c.drawImage(img, (width - draw_w) / 2, y - draw_h, width=draw_w, height=draw_h,
                             preserveAspectRatio=True, mask="auto")
+                page_boxes.append(Box("picture", "picture", (width - draw_w) / 2, y - draw_h,
+                                      (width - draw_w) / 2 + draw_w, y))
                 y = y - draw_h - 18
-            y = draw_checked(label, page["narration"], margin, y, font_size=11, leading=14)
+            y = draw_checked(label, page["narration"], margin, y, font_size=11, leading=14, label="narration")
             y -= 4
         for item in page["dialogue"]:
             speaker = item.get("speaker", "")
             line = item.get("line", "")
             gloss = item.get("gloss", "")
-            y = draw_checked(label, f"{speaker}: {line}", margin, y, font_size=11, leading=14)
+            y = draw_checked(label, f"{speaker}: {line}", margin, y, font_size=11, leading=14,
+                             label="dialogue")
             if gloss:
                 y = draw_checked(label, gloss, margin + 12, y, font_size=10, italic=True, leading=13,
-                                 max_width=text_width - 12)
-        c.showPage()
+                                 max_width=text_width - 12, label="gloss")
+        finish_page(label)
     c.save()
     return buffer.getvalue(), overflow
 
@@ -370,7 +398,9 @@ def book_film(film_path: str | Path, force: bool = False, allow_failed: bool = F
     manifest = {"film": film.name, "title": script["title"], "logline": script["logline"], "pages": pages}
     manifest["backend"] = _manifest_backend(script, checks)
     manifest["pdf"] = new_name
-    pdf_bytes, overflow = _write_pdf(manifest["title"], manifest["logline"], manifest, film)
+    problems: list[tuple[str, str]] = []
+    # problems goes fifth by position: tests replace _write_pdf with a positional-only stub.
+    pdf_bytes, overflow = _write_pdf(manifest["title"], manifest["logline"], manifest, film, problems)
     film.joinpath("book").mkdir(parents=True, exist_ok=True)
     json_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     pdf_path.write_bytes(pdf_bytes)
@@ -383,6 +413,8 @@ def book_film(film_path: str | Path, force: bool = False, allow_failed: bool = F
     for label in overflow:
         item = "title page layout" if label == "title" else f"panel {label} layout"
         report.add("warn", item, "text runs past the bottom margin")
+    for label, text in problems:
+        report.add("warn", "title page layout" if label == "title" else f"panel {label} layout", text)
     if manifest["backend"] != "gemini":
         report.add("warn", "backend", manifest["backend"])
     return report, True

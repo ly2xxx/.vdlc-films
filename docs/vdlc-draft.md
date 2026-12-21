@@ -95,6 +95,10 @@ Read from the code on 2026-12-20. Use these exactly.
   sketch PR title "VDLC Picture Book (sketch draft): $FILM". README rewritten
   (`tests/test_readme.py`). Unreadable sketch fails only its panel; `existing`
   counts as `gemini` in `book.json`. 256 tests.
+- Piece 3 (ly2xxx/vdlc-plugin PR 1; the repo is named `vdlc-plugin`, the plugin
+  `vdlc-github`): marketplace `vdlc`, skills `vdlc-github-book` and
+  `vdlc-github-setup`, `tests/test_manifest.py` and CI. Install with
+  `/plugin marketplace add ly2xxx/vdlc-plugin`, `/plugin install vdlc-github@vdlc`.
 - Fixed in piece 2: piece 1's review gaps: a non-empty
   but unreadable sketch makes `_save_sketch_jpeg` raise `PIL.UnidentifiedImageError`
   (a crash, not a failed panel); `_manifest_backend` counts `existing` as

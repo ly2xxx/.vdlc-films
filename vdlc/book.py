@@ -7,12 +7,15 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
+from reportlab.graphics import renderPDF
+from reportlab.graphics.shapes import Drawing
 from reportlab.lib.pagesizes import A5
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
+from svglib.svglib import svg2rlg
 
 from vdlc.config import load_config, resolve_backend
 from vdlc.report import Report
@@ -91,6 +94,29 @@ def _picture_target(film_path: Path, panel_id: str) -> Path:
     return film_path / "book" / "pictures" / f"{panel_id}.jpg"
 
 
+ILLUSTRATION_MAX_BYTES = 1_000_000
+
+
+def _illustration_target(film_path: Path, panel_id: str) -> Path:
+    return film_path / "book" / "illustrations" / f"{panel_id}.svg"
+
+
+def _illustration_repo_path(film_name: str, panel_id: str) -> str:
+    return f"films/{film_name}/book/illustrations/{panel_id}.svg"
+
+
+def _load_illustration(path: Path) -> Drawing | None:
+    try:
+        if path.stat().st_size > ILLUSTRATION_MAX_BYTES:
+            return None
+        drawing = svg2rlg(str(path))
+        if drawing is None or drawing.width <= 0 or drawing.height <= 0:
+            return None
+        return drawing
+    except Exception:
+        return None
+
+
 def _build_pages(script: dict[str, Any], checks: dict[str, Any], film_name: str) -> list[dict[str, Any]]:
     pages: list[dict[str, Any]] = []
     page_no = 1
@@ -105,6 +131,7 @@ def _build_pages(script: dict[str, Any], checks: dict[str, Any], film_name: str)
                 "scene": scene_id,
                 "layer": scene.get("layer"),
                 "picture": _picture_repo_path(film_name, panel_id),
+                "illustration": None,
                 "narration": panel["narration"],
                 "dialogue": panel["dialogue"],
                 "shot": panel["shot"],
@@ -231,16 +258,45 @@ def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Pa
     for page in manifest["pages"]:
         label = str(page["panel"])
         picture_path = film_path / "book" / "pictures" / f"{page['panel']}.jpg"
+        illustration = None
+        if page.get("illustration"):
+            illustration = _load_illustration(_illustration_target(film_path, page["panel"]))
         y = height - margin
-        if picture_path.is_file():
-            img = ImageReader(str(picture_path))
-            iw, ih = img.getSize()
-            draw_w, draw_h = _fit_size(iw, ih, text_width, 300)
-            c.drawImage(img, (width - draw_w) / 2, y - draw_h, width=draw_w, height=draw_h,
-                        preserveAspectRatio=True, mask="auto")
-            y = y - draw_h - 18
-        y = draw_checked(label, page["narration"], margin, y, font_size=11, leading=14)
-        y -= 4
+        if illustration is not None:
+            # Comic layout: sketch on top, the illustration below it, narration in a caption box.
+            if picture_path.is_file():
+                img = ImageReader(str(picture_path))
+                iw, ih = img.getSize()
+                draw_w, draw_h = _fit_size(iw, ih, text_width, 140)
+                c.drawImage(img, (width - draw_w) / 2, y - draw_h, width=draw_w, height=draw_h,
+                            preserveAspectRatio=True, mask="auto")
+                y = y - draw_h - 10
+            d = illustration
+            s = min(text_width / d.width, 220 / d.height)
+            d.scale(s, s)
+            d.width *= s
+            d.height *= s
+            renderPDF.draw(d, c, (width - d.width) / 2, y - d.height)
+            y = y - d.height - 12
+            lines = _wrap(page["narration"], _font_for(page["narration"]), 11, text_width)
+            box_h = len(lines) * 14 + 12
+            c.setFillColorRGB(1, 1, 1)
+            c.setStrokeColorRGB(0, 0, 0)
+            c.setLineWidth(0.75)
+            c.rect(margin - 4, y - box_h, text_width + 8, box_h, stroke=1, fill=1)
+            c.setFillColorRGB(0, 0, 0)
+            draw_checked(label, page["narration"], margin, y - 16, font_size=11, leading=14)
+            y = y - box_h - 8
+        else:
+            if picture_path.is_file():
+                img = ImageReader(str(picture_path))
+                iw, ih = img.getSize()
+                draw_w, draw_h = _fit_size(iw, ih, text_width, 300)
+                c.drawImage(img, (width - draw_w) / 2, y - draw_h, width=draw_w, height=draw_h,
+                            preserveAspectRatio=True, mask="auto")
+                y = y - draw_h - 18
+            y = draw_checked(label, page["narration"], margin, y, font_size=11, leading=14)
+            y -= 4
         for item in page["dialogue"]:
             speaker = item.get("speaker", "")
             line = item.get("line", "")
@@ -298,6 +354,19 @@ def book_film(film_path: str | Path, force: bool = False, allow_failed: bool = F
             blocked = True
     if blocked and not allow_failed:
         return report, False
+    illustrated = 0
+    for page in pages:
+        panel_id = page["panel"]
+        target = _illustration_target(film, panel_id)
+        if not target.is_file():
+            continue
+        if _load_illustration(target) is None:
+            report.add("warn", f"panel {panel_id} illustration", "unreadable SVG, page drawn without it")
+            continue
+        page["illustration"] = _illustration_repo_path(film.name, panel_id)
+        illustrated += 1
+    if illustrated > 0:
+        report.add("ok", "illustrations", f"{illustrated} of {len(pages)} panels illustrated")
     manifest = {"film": film.name, "title": script["title"], "logline": script["logline"], "pages": pages}
     manifest["backend"] = _manifest_backend(script, checks)
     manifest["pdf"] = new_name

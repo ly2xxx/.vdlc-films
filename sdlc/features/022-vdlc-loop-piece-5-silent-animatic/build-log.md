@@ -27,3 +27,17 @@ Deviations:
 - An empty plan is `warn animatic "no shots; nothing to render"` (nothing for concat to join). An existing MP4 without `--force` reports `<file> exists, <n> shots, <t> s`.
 - The real-render test uses three 2-second shots (an illustration, a JPEG, a white frame; zoom-in, pan-left, zoom-out), because the shot plan allows 2–8 seconds a shot; it checks 960×720 and 6.0 s. A second real test renders every move.
 - The `main` branch reuses the existing exception handling rather than a branch of its own.
+
+## Phase 3: Workflow job and PR body
+
+Files changed: `.github/workflows/vdlc-github-book.yml`, `tests/test_workflow.py`.
+
+Verify: `python -m pytest tests/test_workflow.py -v`: 69 passed. `sdlc_stage.py verify --phase 3` exit 0. Full suite: 591 passed.
+
+Deviations:
+- `pip install` and `sudo apt-get update` / `sudo apt-get install -y ffmpeg` share the "Install dependencies" step; `shots` and `animatic` are steps of their own with `PYTHONPATH` set, as in the other stage jobs.
+- The upload uses `if-no-files-found: error`. The commit step runs when `shots` succeeded (`!cancelled() && steps.shots.outcome == 'success'`), so the shot plan is kept even when the render fails; it adds `films/$FILM` only (the MP4 is ignored by `.gitignore`).
+- The pull-request step reads `needs.animatic.result` through an `ANIMATIC` env variable, and the animatic line is its own paragraph after the book line.
+- `test_gates_never_resume_after_a_failed_stage_or_gate` now leaves out a failing `animatic`: by design the animatic never blocks the pull request, which `test_failed_animatic_does_not_skip_pull_request` checks instead. `EXPECTED_NAMES`, `test_final_job_opens_pr_and_uploads_artifact` and `test_pull_request_job_follows_qc` name job 8 and its new needs.
+- The workflow's header comment names the new stage and says it never blocks the pull request.
+- Extra tests: the animatic job's checkouts, and the body-building shell run in bash with `ANIMATIC` = success, failure and skipped.

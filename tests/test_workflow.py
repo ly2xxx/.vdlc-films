@@ -180,7 +180,8 @@ EXPECTED_NAMES = [
     "4 · Scene pictures + consistency check",
     "5 · Book PDF",
     "6 · ⏸ Quality control",
-    "7 · ✋ Open the pull request",
+    "7 · Silent animatic",
+    "8 · ✋ Open the pull request",
 ]
 ALL_STAGES = {
     **STAGES,
@@ -236,7 +237,7 @@ def test_picture_summary_thumbnails():
 
 
 def test_final_job_opens_pr_and_uploads_artifact():
-    _, job = jobs_by_name(load_workflow())["7 · ✋ Open the pull request"]
+    _, job = jobs_by_name(load_workflow())["8 · ✋ Open the pull request"]
     upload = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/upload-artifact"))
     assert upload["with"]["name"] == "book-pdf"
     assert upload["with"]["path"] == f"films/{FILM_EXPR}/book/*.pdf"
@@ -309,7 +310,8 @@ def test_gates_never_resume_after_a_failed_stage_or_gate():
         for stage in order[first:]:
             assert clean[stage] == "success", (start, stage)
         for failing in jobs:
-            if clean[failing] != "success":
+            # The silent animatic never blocks the pull request (test_failed_animatic_does_not_skip_pull_request).
+            if clean[failing] != "success" or failing == "animatic":
                 continue
             results = _simulate(start, failing)
             later = jobs[jobs.index(failing) + 1:]
@@ -585,8 +587,8 @@ def test_qc_wait_script_polls_and_rebuilds():
 
 def test_pull_request_job_follows_qc():
     pr = _job("pull-request")
-    assert pr["name"] == "7 · ✋ Open the pull request"
-    assert needs_of(pr) == ["resolve", "qc"]
+    assert pr["name"] == "8 · ✋ Open the pull request"
+    assert needs_of(pr) == ["resolve", "qc", "animatic"]
     assert pr["if"] == "${{ !cancelled() && needs.resolve.result == 'success' && needs.qc.result == 'success' }}"
 
 
@@ -728,3 +730,87 @@ def test_answers_step_flags_force_only_when_scenes_change(tmp_path):
     assert _run_answers_flag(tmp_path / "a", change=True) == "flag=--force\n"
     assert _run_answers_flag(tmp_path / "b", change=False) == ""
 
+
+
+ANIMATIC_IF = "${{ !cancelled() && needs.resolve.result == 'success' && needs.qc.result == 'success' }}"
+
+
+def test_animatic_job_definition():
+    job = _job("animatic")
+    assert job["name"] == "7 · Silent animatic"
+    assert needs_of(job) == ["resolve", "qc"]
+    assert job["if"] == ANIMATIC_IF
+    assert "environment" not in job
+    assert job["concurrency"] == {"group": f"vdlc-{FILM_EXPR}", "cancel-in-progress": False}
+    runs = _runs(job)
+    install = next(i for i, run in enumerate(runs) if "sudo apt-get install -y ffmpeg" in run)
+    assert "pip install -r .vdlc-engine/requirements.txt" in runs[install]
+    shots = next(i for i, run in enumerate(runs) if run == f'python -m vdlc shots "films/{FILM_EXPR}"')
+    render = next(i for i, run in enumerate(runs) if run == f'python -m vdlc animatic "films/{FILM_EXPR}" --force')
+    assert install < shots < render
+    for index in (shots, render):
+        assert job["steps"][index]["env"]["PYTHONPATH"] == "${{ github.workspace }}/.vdlc-engine"
+    upload = next(i for i, step in enumerate(job["steps"]) if step.get("uses", "").startswith("actions/upload-artifact"))
+    assert job["steps"][upload]["with"]["name"] == "animatic"
+    assert job["steps"][upload]["with"]["path"] == f"films/{FILM_EXPR}/book/*-animatic.mp4"
+    assert render < upload
+    commit = next(step for step in job["steps"] if "git commit" in step.get("run", ""))
+    assert commit["env"]["STAGE"] == "animatic"
+    # The shot plan is committed even when the render fails; the MP4 never is (.gitignore).
+    assert commit["if"] == "${{ !cancelled() && steps.shots.outcome == 'success' }}"
+    assert 'git push origin "HEAD:vdlc/$FILM"' in commit["run"]
+    assert "*.mp4" in (ROOT / ".gitignore").read_text(encoding="utf-8")
+
+
+def test_animatic_checks_out_branch_and_engine():
+    job = _job("animatic")
+    checkouts = [step for step in job["steps"] if step.get("uses", "").startswith("actions/checkout")]
+    assert checkouts[0]["with"]["ref"] == f"vdlc/{FILM_EXPR}"
+    assert checkouts[1]["with"]["path"] == ".vdlc-engine"
+
+
+def test_pull_request_follows_animatic_and_mentions_artifact():
+    pr = _job("pull-request")
+    assert pr["name"] == "8 · ✋ Open the pull request"
+    assert needs_of(pr) == ["resolve", "qc", "animatic"]
+    assert pr["if"] == ANIMATIC_IF
+    step = next(step for step in pr["steps"] if "gh pr create" in step.get("run", ""))
+    assert step["env"]["ANIMATIC"] == "${{ needs.animatic.result }}"
+    run = step["run"]
+    guard = run.index('if [ "$ANIMATIC" = "success" ]; then')
+    line = run.index("Silent animatic: the animatic artifact of run ${{ github.run_id }}.")
+    assert guard < line < run.index("fi", line)
+
+
+def _pr_body(tmp_path, animatic):
+    """Run the body-building part of the Open pull request step, stopping before gh."""
+    step = next(step for step in _job("pull-request")["steps"] if "gh pr create" in step.get("run", ""))
+    script = step["run"].split('open="$(gh pr list')[0] + 'printf "%s" "$PR_BODY"\n'
+    script = script.replace("${{ needs.resolve.outputs.film }}", "f").replace("${{ github.run_id }}", "42")
+    book = tmp_path / "films/f/book"
+    book.mkdir(parents=True)
+    (book / "book.json").write_text('{"pdf": "story.pdf"}', encoding="utf-8")
+    env = {"PATH": os.environ["PATH"], "FILM": "f", "BACKEND": "gemini", "QC": "skipped", "QC_MINUTES": "0",
+           "ANIMATIC": animatic}
+    result = subprocess.run(["bash", "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True,
+                            check=True)
+    return result.stdout
+
+
+def test_pull_request_body_names_animatic_only_after_success(tmp_path):
+    assert "Silent animatic: the animatic artifact of run 42." in _pr_body(tmp_path / "ok", "success")
+    for result in ("failure", "skipped"):
+        assert "Silent animatic" not in _pr_body(tmp_path / result, result)
+
+
+def test_failed_qc_skips_animatic():
+    results = _simulate("auto", "qc")
+    assert results["animatic"] == "skipped"
+    assert results["pull-request"] == "skipped"
+
+
+def test_failed_animatic_does_not_skip_pull_request():
+    for start in ("auto", "book"):
+        results = _simulate(start, "animatic")
+        assert results["animatic"] == "failure"
+        assert results["pull-request"] == "success"

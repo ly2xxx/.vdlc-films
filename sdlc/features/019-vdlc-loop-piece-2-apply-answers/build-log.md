@@ -12,3 +12,17 @@ Commands and results:
 Deviations:
 - The invalid-title test can't put `"a\nb"` through `questions.md`: `read_questions` reads one line per field, so the file gives back `"a"`, a valid title. The 81-character answer goes through the file as planned; the line-break case calls `_apply_title` directly in its own test.
 - The report also has an `ok question <id> "applied"` row per applied question and a closing `ok answers "<n> applied, <m> open"` row, so a run says what it did.
+
+## Phase 2: Guess answers
+
+Status: built. Files changed: `vdlc/answers.py`, `tests/test_answers.py`.
+
+A `yes`, `keep` or `correct` answer (any case, trailing `.` or `!`) removes the guess markers from every line of the question's scene equal to the recorded line, with no Ollama call. Any other answer goes to Ollama with the scene body, the line, the question and the answer; the reply's changes are applied only when `_validate_changes` passes (1–6 changes, each `old` a whole line found once, no repeated `old`, the question's line among them, no `[guess`, one line each, no heading or front-matter change, same first character and `|` count, no blocked term). One retry with the reason appended; `OSError` and `ValueError` from `chat` count as invalid. A line no longer in the scene gives `warn question <id> "line changed"`.
+
+Commands and results:
+- `sdlc_stage.py verify … --phase 2`: Result PASSED, 27 passed, scope: 2 files, all inside the targets.
+
+Deviations:
+- The blocklist check covers only the new lines, not the whole proposed scene body. The fixture's `s2a-commute.md` quotes "Ben Stiller" in its transcription (the notebook's direction for people), and README's gotcha says scene transcriptions can quote blocked names; checking the whole body would reject every answer in such a scene. An added test, `test_answers_blocked_name_elsewhere_in_scene_does_not_block`, proves an answer there still applies, and the "blocked term" invalid reply still fails.
+- The question's line is compared with each `old` after stripping, because questions store the stripped line while `old` is a whole body line.
+- `_validate_changes` takes the blocklist terms rather than the film root, so they're read once per question.

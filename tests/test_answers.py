@@ -103,3 +103,166 @@ def test_answers_skips_empty_and_already_applied_answers(vault):
     assert not any(status == "warn" for status, _, _ in _rows(report))
     assert _status(film, "note-1") == "applied"
     assert ("ok", "answers", "0 applied, 1 open") in _rows(report)
+
+
+LINE = "- Co-worker 1: Hi dummy [guess]"
+OUTRO_GUESS = "[guess: the notebook only gives the line, not the picture]"
+
+
+def _guess_q(answer, line=LINE, qid="q1") -> Question:
+    return Question(qid, "guess", "4", "scenes/s4-elevator.md", line, line, answer, "")
+
+
+def _scene_text(film: Path, name: str) -> str:
+    return (film / "scenes" / name).read_text(encoding="utf-8")
+
+
+def _fake(replies, calls):
+    queue = list(replies)
+
+    def post(url, headers, body):
+        calls.append(body["messages"][0]["content"])
+        item = queue.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return {"message": {"content": json.dumps(item, ensure_ascii=False)}}
+
+    return post
+
+
+@pytest.fixture
+def scene4(vault):
+    film = _film(vault)
+    scene_id = next(s.scene for s in load_film(film).scenes if s.path.name == "s4-elevator.md")
+    return film, scene_id
+
+
+@pytest.mark.parametrize("answer", ["yes", "keep", "correct", "YES.", "Correct!"])
+def test_answers_simple_guess_removes_marker_only_on_recorded_line(scene4, answer):
+    film, scene_id = scene4
+    q = _guess_q(answer)
+    q.scene = scene_id
+    _write_questions(film, [q])
+    outro_before = _scene_text(film, "outro.md")
+    calls = []
+    report, clean = answers_film(film, post_json=_fake([], calls))
+    text = _scene_text(film, "s4-elevator.md")
+    assert clean is True
+    assert "- Co-worker 1: Hi dummy\n" in text
+    assert "- Co-worker 2: Hi dummy [guess]" in text
+    assert OUTRO_GUESS in _scene_text(film, "outro.md")
+    assert _scene_text(film, "outro.md") == outro_before
+    assert calls == []
+    assert _status(film, "q1") == "applied"
+    assert not any(status == "warn" for status, _, _ in _rows(report))
+    assert text.startswith("---\n")
+
+
+def test_answers_simple_guess_missing_line_warns_line_changed(scene4):
+    film, scene_id = scene4
+    q = _guess_q("yes", line="- Not in the scene [guess]")
+    q.scene = scene_id
+    _write_questions(film, [q])
+    before = _scene_text(film, "s4-elevator.md")
+    report, _ = answers_film(film)
+    assert ("warn", "question q1", "line changed") in _rows(report)
+    assert _scene_text(film, "s4-elevator.md") == before
+    assert _status(film, "q1") == ""
+
+
+def test_answers_complex_guess_applies_valid_changes(scene4):
+    film, scene_id = scene4
+    q = _guess_q("It is Danny")
+    q.scene = scene_id
+    _write_questions(film, [q])
+    calls = []
+    reply = {"changes": [{"old": LINE, "new": "- Co-worker 1: Hi Danny"}]}
+    report, clean = answers_film(film, post_json=_fake([reply], calls))
+    assert clean is True
+    assert len(calls) == 1
+    assert LINE in calls[0] and "It is Danny" in calls[0]
+    text = _scene_text(film, "s4-elevator.md")
+    assert "- Co-worker 1: Hi Danny\n" in text and LINE not in text
+    assert _status(film, "q1") == "applied"
+    assert not any(status == "warn" for status, _, _ in _rows(report))
+
+
+def test_answers_complex_guess_retries_once_with_error(scene4):
+    film, scene_id = scene4
+    q = _guess_q("It is Danny")
+    q.scene = scene_id
+    _write_questions(film, [q])
+    calls = []
+    good = {"changes": [{"old": LINE, "new": "- Co-worker 1: Hi Danny"}]}
+    answers_film(film, post_json=_fake([{"changes": []}, good], calls))
+    assert len(calls) == 2
+    assert "reply must have 1-6 changes" in calls[1]
+    assert "- Co-worker 1: Hi Danny" in _scene_text(film, "s4-elevator.md")
+    assert _status(film, "q1") == "applied"
+
+
+OTHER = "- Co-worker 2: Hi dummy [guess]"
+INVALID_REPLIES = {
+    "none": {"changes": []},
+    "too many": {"changes": [{"old": LINE, "new": "- a"}] + [{"old": f"x{i}", "new": "x"} for i in range(6)]},
+    "missing old": {"changes": [{"new": "- Co-worker 1: Hi Danny"}]},
+    "duplicate old": {"changes": [{"old": LINE, "new": "- a"}, {"old": LINE, "new": "- b"}]},
+    "question line absent": {"changes": [{"old": OTHER, "new": "- Co-worker 2: Hi Danny"}]},
+    "guess kept": {"changes": [{"old": LINE, "new": "- Co-worker 1: Hi Danny [guess]"}]},
+    "first character": {"changes": [{"old": LINE, "new": "Co-worker 1: Hi Danny"}]},
+    "pipe count": {"changes": [{"old": LINE, "new": "- Co-worker 1: Hi | Danny"}]},
+    "heading": {"changes": [{"old": LINE, "new": "- Hi"}, {"old": "## Dialogue", "new": "## Lines"}]},
+    "blocked term": {"changes": [{"old": LINE, "new": "- Co-worker 1: Hi Ben Stiller"}]},
+}
+
+
+@pytest.mark.parametrize("name", sorted(INVALID_REPLIES))
+def test_answers_complex_guess_invalid_twice_warns(scene4, name):
+    film, scene_id = scene4
+    q = _guess_q("It is Danny")
+    q.scene = scene_id
+    _write_questions(film, [q])
+    before = _scene_text(film, "s4-elevator.md")
+    calls = []
+    reply = INVALID_REPLIES[name]
+    report, clean = answers_film(film, post_json=_fake([reply, reply], calls))
+    assert clean is True
+    assert len(calls) == 2
+    warn = next(row for row in report.rows if row.status == "warn")
+    assert warn.item == "question q1"
+    assert warn.note.startswith("answer not applied:")
+    assert _scene_text(film, "s4-elevator.md") == before
+    assert _status(film, "q1") == ""
+
+
+@pytest.mark.parametrize("error", [OSError("network down"), ValueError("bad json")])
+def test_answers_complex_guess_ollama_errors_are_invalid_and_retried(scene4, error):
+    film, scene_id = scene4
+    q = _guess_q("It is Danny")
+    q.scene = scene_id
+    _write_questions(film, [q])
+    before = _scene_text(film, "s4-elevator.md")
+    calls = []
+    report, _ = answers_film(film, post_json=_fake([error, error], calls))
+    assert len(calls) == 2
+    warn = next(row for row in report.rows if row.status == "warn")
+    assert warn.note.startswith("answer not applied: Ollama call failed:")
+    assert _scene_text(film, "s4-elevator.md") == before
+    assert _status(film, "q1") == ""
+
+
+def test_answers_blocked_name_elsewhere_in_scene_does_not_block(vault):
+    film = _film(vault)
+    path = film / "scenes/s2a-commute.md"
+    loaded = load_film(film)
+    scene = next(s for s in loaded.scenes if s.path == path)
+    line = next(raw.strip() for raw in scene.body.splitlines() if "[guess" in raw)
+    q = Question("q2", "guess", scene.scene, "scenes/s2a-commute.md", line, line, "A bus", "")
+    _write_questions(film, [q])
+    new = line.replace(line[line.index(" [guess"):line.index("]", line.index("[guess")) + 1], "")
+    calls = []
+    report, _ = answers_film(film, post_json=_fake([{"changes": [{"old": next(
+        raw for raw in scene.body.split("\n") if raw.strip() == line), "new": new}]}], calls))
+    assert "Ben Stiller" in path.read_text(encoding="utf-8")
+    assert _status(film, "q2") == "applied", _rows(report)
+

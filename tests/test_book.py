@@ -87,7 +87,7 @@ def test_manifest_shape_and_repo_relative_paths(vault):
     pdf, manifest_path = _outputs(film)
     assert pdf.exists() and manifest_path.exists()
     manifest = _manifest(film)
-    assert set(manifest) == {"film", "title", "logline", "pages", "backend", "pdf"}
+    assert set(manifest) == {"film", "title", "logline", "pages", "backend", "pdf", "cast"}
     assert manifest["pdf"] == "test-film.pdf"
     assert manifest["backend"] == "gemini"
     assert manifest["film"] == "001-walter-dad"
@@ -1101,4 +1101,68 @@ def test_book_film_narration_warnings_follow_layout_warnings(vault, monkeypatch)
     narration = rows.index(("warn", "panel p1 narration", "planning note: title card"))
     overflow = [i for i, row in enumerate(rows) if row[2] == "text runs past the bottom margin"]
     assert overflow and narration > max(overflow)
+
+
+KIT_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="120" viewBox="0 0 100 120">'
+           '<rect x="0" y="0" width="100" height="120" fill="#fff"/><circle cx="50" cy="40" r="25" fill="#e8c39e"/>'
+           '<rect x="25" y="65" width="50" height="50" fill="#5a7"/></svg>')
+
+
+def _write_kit(vault, card_id: str, text: str = KIT_SVG) -> Path:
+    path = vault / "cards/kit" / f"{card_id}.svg"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _select(monkeypatch, characters, props=()):
+    monkeypatch.setattr(vdlc.book, "selected_ids", lambda script: (list(characters), list(props)))
+
+
+def test_cast_manifest_lists_selected_cards(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film)
+    _select(monkeypatch, ["dad-v2"], ["bag-chevron"])
+    assert book_film(FILM, force=True)[1] is True
+    assert _manifest(film)["cast"] == [{"card": "dad-v2", "kit": None}, {"card": "bag-chevron", "kit": None}]
+
+
+def test_cast_manifest_uses_kit_path_when_file_exists(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film)
+    _write_kit(vault, "dad-v2")
+    _select(monkeypatch, ["dad-v2"])
+    book_film(FILM, force=True)
+    assert _manifest(film)["cast"] == [{"card": "dad-v2", "kit": "cards/kit/dad-v2.svg"}]
+
+
+def test_cast_manifest_from_script_cards(vault):
+    film = _film(vault)
+    _valid_book(film)
+    p1 = _panel("p1")
+    p1["characters"] = ["dad-v2"]
+    p1["props"] = [{"id": "bag-chevron", "form": "shoulder"}]
+    _write_script(film, [_scene(p1, _panel("p2"))])
+    book_film(FILM, force=True)
+    assert [entry["card"] for entry in _manifest(film)["cast"]] == ["dad-v2", "bag-chevron"]
+
+
+def test_cast_report_missing_and_bad_kits(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film)
+    _write_kit(vault, "dad-v2", '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><foo/></svg>')
+    _select(monkeypatch, ["dad-v2"], ["bag-chevron"])
+    report, ok = book_film(FILM, force=True)
+    assert ok is True
+    cast = _rows(report, "cast")
+    assert (cast[0].status, cast[0].note) == ("ok", "1 of 2 cards have a kit; missing: bag-chevron")
+    assert [(row.status, row.note) for row in _rows(report, "card dad-v2 kit")] == [("warn", "element foo not allowed")]
+
+
+def test_cast_report_zero_selected_cards(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film)
+    _select(monkeypatch, [])
+    report, _ = book_film(FILM, force=True)
+    assert _rows(report, "cast")[0].note == "0 of 0 cards have a kit"
 

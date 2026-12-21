@@ -1,6 +1,15 @@
 """Plan a duration and a camera move for every script panel: book/shots.json."""
 
-from typing import Any
+import json
+from pathlib import Path
+from typing import Any, Callable
+
+from vdlc.book import _read_script
+from vdlc.config import load_config
+from vdlc.ollama import chat
+from vdlc.report import Report
+
+PostJson = Callable[[str, dict[str, str], dict], dict]
 
 MOVES = ("hold", "zoom-in", "zoom-out", "pan-left", "pan-right")
 MIN_SECONDS = 2
@@ -71,3 +80,73 @@ def default_shots(script: dict[str, Any]) -> list[dict[str, Any]]:
         shots.append({"panel": _panel_id(panel), "seconds": min(MAX_SECONDS, max(3, round(words / 3))),
                       "move": "hold"})
     return shots
+
+
+def _existing_panel_ids(path: Path) -> list[str] | None:
+    """The panel ids of an existing shots.json, in file order, or None when it can't be read."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    shots = data.get("shots") if isinstance(data, dict) else None
+    if not isinstance(shots, list) or not all(isinstance(s, dict) and isinstance(s.get("panel"), str)
+                                              for s in shots):
+        return None
+    return [shot["panel"] for shot in shots]
+
+
+def _ollama_shots(script: dict[str, Any], panel_ids: list[str],
+                  post_json: PostJson | None) -> tuple[list[dict[str, Any]] | None, str]:
+    """Ask Ollama for the plan, with one retry after an invalid reply: (shots, "") or (None, reason)."""
+    prompt = shots_prompt(script)
+    model = load_config().text_model
+    kwargs = {"post_json": post_json} if post_json is not None else {}
+    reason = ""
+    for attempt in range(2):
+        asked = prompt if attempt == 0 else prompt + f"\nYour previous reply was invalid: {reason}\nReturn only valid JSON.\n"
+        try:
+            reply = chat(asked, model, as_json=True, **kwargs)
+        except (OSError, ValueError) as exc:
+            # A failed call is not retried: the network or the model is the problem, not the reply.
+            return None, f"Ollama call failed: {exc}"
+        try:
+            validate_shots(reply, panel_ids)
+        except ShotsValidationError as exc:
+            reason = f"invalid shot plan: {exc}"
+            continue
+        return [dict(shot) for shot in reply["shots"]], ""
+    return None, reason
+
+
+def shots_film(film_path: str | Path, force: bool = False,
+               post_json: PostJson | None = None) -> tuple[Report, bool]:
+    film = Path(film_path)
+    if not film.is_dir() or not (film / "scenes").is_dir():
+        raise FileNotFoundError(f"film folder or scenes/ not found: {film}")
+    script_path = film / "book" / "script.json"
+    if not script_path.is_file():
+        raise FileNotFoundError(f"missing {script_path}; run the script stage first")
+    script = _read_script(film)
+    report = Report(f"VDLC shots: {film_path}")
+    panel_ids = [_panel_id(panel) for panel in _script_panels(script)]
+    shots_path = film / "book" / "shots.json"
+    if not force and _existing_panel_ids(shots_path) == panel_ids:
+        report.add("ok", "shots", "exists")
+        return report, True
+    source = "default"
+    if panel_ids:
+        shots, reason = _ollama_shots(script, panel_ids, post_json)
+        if shots is not None:
+            source = "ollama"
+        else:
+            shots = default_shots(script)
+            report.add("warn", "shots", f"{reason}; default plan")
+    else:
+        shots = []
+    total = sum(shot["seconds"] for shot in shots)
+    data = {"film": film.name, "source": source, "seconds": total, "shots": shots}
+    shots_path.parent.mkdir(parents=True, exist_ok=True)
+    shots_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if source == "ollama" or not shots:
+        report.add("ok", "shots", f"{len(shots)} shots, {total} s")
+    return report, True

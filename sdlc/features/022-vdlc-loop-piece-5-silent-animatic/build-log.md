@@ -41,3 +41,15 @@ Deviations:
 - `test_gates_never_resume_after_a_failed_stage_or_gate` now leaves out a failing `animatic`: by design the animatic never blocks the pull request, which `test_failed_animatic_does_not_skip_pull_request` checks instead. `EXPECTED_NAMES`, `test_final_job_opens_pr_and_uploads_artifact` and `test_pull_request_job_follows_qc` name job 8 and its new needs.
 - The workflow's header comment names the new stage and says it never blocks the pull request.
 - Extra tests: the animatic job's checkouts, and the body-building shell run in bash with `ANIMATIC` = success, failure and skipped.
+
+## Phase 4: README stage and output bullet
+
+Files changed: `README.md`, `tests/test_readme.py`.
+
+Verify: `python -m pytest tests/test_readme.py -v`: 24 passed. `sdlc_stage.py verify --phase 4 --full` exit 0. Full suite: 594 passed.
+
+Deviations:
+- Quality control is a sentence in `## What it does`, not a bullet, so jobs 7 and 8 are two bullets after it; job 8's bullet says the body names the `animatic` artifact. The Quality control section names both jobs.
+- The Outputs bullet uses the full `films/<film>/book/<story-name>-animatic.mp4` path, like the other bullets.
+- The local command list in `## Run it` now names `questions`, `answers`, `shots` and `animatic`, which take `--force`, and that `animatic` needs ffmpeg and `book/shots.json` (new test `test_local_commands_list_shots_and_animatic`).
+- `test_stage_display_names` also checks jobs 6, 7 and 8 (each against the workflow); `test_outputs_lists_committed_and_excluded` needed no change.

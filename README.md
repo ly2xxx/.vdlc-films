@@ -1,4 +1,4 @@
-# .github-film (vdlc engine)
+# .vdlc-films (vdlc engine)
 
 The engine of the vdlc (video lifecycle) project: the `vdlc` Python package, its
 tests and the **VDLC Picture Book** workflow. It turns a hand-drawn storyboard
@@ -40,7 +40,7 @@ stage writes its report into the job summary; stage 4 adds picture thumbnails.
   `.github/workflows/vdlc-book.yml`. Its default branch must be `main`.
 
 Each job checks out the content repository, then the engine into
-`.vdlc-engine/` (`engine_repository`, default `ly2xxx/.github-film`, at
+`.vdlc-engine/` (`engine_repository`, default `ly2xxx/.vdlc-films`, at
 `engine_ref`, default `main`), installs the engine's requirements and runs
 `python -m vdlc` from the content repository's root. Outputs are committed to
 the content repository. Keep `engine_ref` equal to the `@ref` in the caller's
@@ -95,8 +95,8 @@ start at `auto` without `force`.
 engine cloned beside it:
 
 ```bash
-pip install -r ../.github-film/requirements.txt
-export PYTHONPATH=../.github-film
+pip install -r ../.vdlc-films/requirements.txt
+export PYTHONPATH=../.vdlc-films
 export OLLAMA_API_KEY=...        # and GEMINI_API_KEY=... for Gemini pictures
 python -m vdlc <command> films/<film>
 ```

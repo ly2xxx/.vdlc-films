@@ -1,6 +1,6 @@
 # Caller for the VDLC Picture Book engine. Copy this file to
 # .github/workflows/vdlc-book.yml in a content repository (one with cards/ and films/).
-# The engine (ly2xxx/.github-film) does the work; every secret, variable, label and
+# The engine (ly2xxx/.vdlc-films) does the work; every secret, variable, label and
 # the vdlc-review environment live on the content repository.
 name: VDLC Picture Book
 
@@ -39,7 +39,7 @@ jobs:
   book:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.issue.labels.*.name, 'vdlc')
     # Keep engine_ref equal to the @ref here, so the workflow and the Python package match.
-    uses: ly2xxx/.github-film/.github/workflows/vdlc-github-book.yml@main
+    uses: ly2xxx/.vdlc-films/.github/workflows/vdlc-github-book.yml@main
     with:
       film: ${{ inputs.film }}
       start: ${{ inputs.start || 'auto' }}

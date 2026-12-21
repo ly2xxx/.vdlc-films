@@ -625,3 +625,65 @@ def test_scene_prompt_omits_card_ids_line(vault):
     assert "Card ids for this scene" not in prompt
     assert "First" in prompt
     assert "Last" in prompt
+
+
+TITLE_CARD = "Title card: Everyone has a dream."
+
+
+def _flagged_reply(scene):
+    reply = _reply_for(scene)
+    reply["panels"][0]["narration"] = TITLE_CARD
+    return reply
+
+
+def _narration_rows(report):
+    return [(row.status, row.item, row.note) for row in report.rows if row.item.endswith(" narration")]
+
+
+def test_script_film_retries_flagged_narration_once(vault):
+    film = load_film(FILM)
+    scene = film.scenes[0]
+    panel_id = f"{scene.scene}-p1"
+    replies = [_flagged_reply(scene), _reply_for(scene)] + [_reply_for(s) for s in film.scenes[1:]]
+    calls = []
+    report, ok = script_film(FILM, force=True, post_json=_fake_post(replies, calls))
+    assert ok is True, report.markdown()
+    json_path, md_path = _outputs(vault)
+    assert json_path.is_file() and md_path.is_file()
+    assert len(calls) == len(film.scenes) + 1
+    assert _narration_rows(report) == []
+    prompts = [body["messages"][0]["content"] for _url, _headers, body in calls]
+    expected = f"Rewrite the narration; these panels contain planning notes: {panel_id}: title card"
+    assert any(expected in prompt for prompt in prompts)
+
+
+def test_script_film_stops_after_two_flagged_retries(vault):
+    film = load_film(FILM)
+    scene = film.scenes[0]
+    panel_id = f"{scene.scene}-p1"
+    replies = [_flagged_reply(scene) for _ in range(3)] + [_reply_for(s) for s in film.scenes[1:]]
+    calls = []
+    report, ok = script_film(FILM, force=True, post_json=_fake_post(replies, calls))
+    assert ok is True, report.markdown()
+    assert len(calls) == len(film.scenes) + 2
+    assert _narration_rows(report) == [("warn", f"panel {panel_id} narration", "planning note: title card")]
+    json_path, md_path = _outputs(vault)
+    assert json_path.is_file() and md_path.is_file()
+
+
+def test_script_film_keeps_last_valid_panels_when_retry_invalid(vault):
+    film = load_film(FILM)
+    scene = film.scenes[0]
+    panel_id = f"{scene.scene}-p1"
+    invalid = _reply_for(scene)
+    invalid["panels"][0]["id"] = "not-a-panel"
+    replies = [_flagged_reply(scene), invalid] + [_reply_for(s) for s in film.scenes[1:]]
+    calls = []
+    report, ok = script_film(FILM, force=True, post_json=_fake_post(replies, calls))
+    assert ok is True, report.markdown()
+    assert len(calls) == len(film.scenes) + 1
+    assert ("warn", f"panel {panel_id} narration", "planning note: title card") in _narration_rows(report)
+    json_path, _md_path = _outputs(vault)
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+    assert data["scenes"][0]["panels"][0]["narration"] == TITLE_CARD
+

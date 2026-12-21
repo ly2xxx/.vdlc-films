@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from vdlc.config import load_config
-from vdlc.lint import BlockedTerm, blocklist, lint_prompt
+from vdlc.lint import BlockedTerm, blocklist, lint_prompt, planning_notes
 from vdlc.ollama import chat, post_json
 from vdlc.report import Report
 from vdlc.vault import Card, Film, Scene, load_film
@@ -231,6 +231,14 @@ def _render_markdown(title: str, logline: str, scenes: list[dict]) -> str:
     return "".join(out)
 
 
+MAX_REWRITES = 2
+
+
+def _flagged(panels: list[dict]) -> list[tuple[dict, list[str]]]:
+    """Each panel whose narration has planning notes, with the notes."""
+    return [(panel, notes) for panel in panels if (notes := planning_notes(panel.get("narration") or ""))]
+
+
 def script_film(
     film_path: str | Path,
     force: bool = False,
@@ -257,6 +265,22 @@ def script_film(
             lint_prompt(prompt, terms)
             reply = chat(prompt, cfg.text_model, as_json=True, post_json=sender)
             panels = validate_panels(scene, reply, film, terms)
+            flagged = _flagged(panels)
+            attempts = 0
+            while flagged and attempts < MAX_REWRITES:
+                detail = "; ".join(f"{panel['id']}: {', '.join(notes)}" for panel, notes in flagged)
+                retry_prompt = prompt + "\nRewrite the narration; these panels contain planning notes: " + detail
+                reply = chat(retry_prompt, cfg.text_model, as_json=True, post_json=sender)
+                attempts += 1
+                try:
+                    retried = validate_panels(scene, reply, film, terms)
+                except ScriptValidationError:
+                    # An invalid rewrite ends the retries; the last valid panels stay.
+                    break
+                panels = retried
+                flagged = _flagged(panels)
+            for panel, notes in flagged:
+                report.add("warn", f"panel {panel['id']} narration", "planning note: " + ", ".join(notes))
             total += len(panels)
             if total > MAX_PANELS:
                 raise ScriptValidationError(f"film has {total} panels; maximum 20")

@@ -27,9 +27,21 @@ runs one numbered job per stage, with a ✋ review gate between stages:
 - **5 · Book PDF**: lays the pictures, narration and dialogue out as an A5 book.
 
 Then **6 · ⏸ Quality control** waits for a quality-control report (see below),
-and the last job, **7 · ✋ Open the pull request**, opens a pull request from
-`vdlc/<film>` into `main` and uploads the PDF as the `book-pdf` artifact. Every
-stage writes its report into the job summary; stage 4 adds picture thumbnails.
+and two jobs finish the run:
+
+- **7 · Silent animatic**: installs ffmpeg, runs `python -m vdlc shots` (Ollama
+  plans each panel's seconds and camera move, committed as `book/shots.json`)
+  and `python -m vdlc animatic --force`, which renders the silent animatic,
+  `book/<story-name>-animatic.mp4`: each panel's illustration (else its
+  picture, else a white frame) at 960×720, 24 fps, with the move and the
+  narration as subtitles. The MP4 is uploaded as the `animatic` run artifact.
+  If this job fails, the pull request still opens.
+- **8 · ✋ Open the pull request**: opens a pull request from `vdlc/<film>` into
+  `main` and uploads the PDF as the `book-pdf` artifact; the body names the
+  `animatic` artifact when job 7 succeeded.
+
+Every stage writes its report into the job summary; stage 4 adds picture
+thumbnails.
 
 ## Engine and content repositories
 
@@ -103,9 +115,11 @@ export OLLAMA_API_KEY=...        # and GEMINI_API_KEY=... for Gemini pictures
 python -m vdlc <command> films/<film>
 ```
 
-`<command>` is one of `check`, `canvas`, `script`, `refs`, `pictures`, `book`.
-`canvas`, `script`, `refs`, `pictures` and `book` take `--force`; `pictures`
-takes `--panel <id>`; `book` takes `--allow-failed`.
+`<command>` is one of `check`, `canvas`, `script`, `refs`, `pictures`, `book`,
+`questions`, `answers`, `shots`, `animatic`. `canvas`, `script`, `refs`,
+`pictures`, `book`, `shots` and `animatic` take `--force`; `pictures` takes
+`--panel <id>`; `book` takes `--allow-failed`. `animatic` needs `ffmpeg` on
+the `PATH` (`sudo apt-get install -y ffmpeg`) and a `book/shots.json`.
 
 ## Sketch draft
 
@@ -127,7 +141,7 @@ at once.
 
 After **5 · Book PDF** pushes the book, **6 · ⏸ Quality control** waits for
 `films/<film>/book/qc.md` on `vdlc/<film>` for up to `VDLC_QC_MINUTES` minutes
-before **7 · ✋ Open the pull request** opens or edits the pull request. Set
+before **7 · Silent animatic** runs and **8 · ✋ Open the pull request** opens or edits the pull request. Set
 `VDLC_QC_MINUTES` to `0`–`300`; it defaults to `60`. When the file arrives,
 the book is rebuilt with `--force`, pushed, and the report goes to the top of
 the pull-request body. The Claude session driving the run (the
@@ -175,6 +189,9 @@ brings them into `main`:
   asks Ollama for it (one retry) and falls back to a `hold` plan of about three
   words a second, with a `warn` row; it keeps the existing plan unless
   `--force` is given or the panels changed. `source` says which it is.
+- **Animatic**: `films/<film>/book/<story-name>-animatic.mp4` is uploaded as
+  the `animatic` run artifact and is never committed (`.gitignore` keeps
+  `*.mp4`).
 - `cards/refs/*.jpg`: reference sheets (Gemini runs only); the cards'
   `face_refs` / `refs` point at them.
 - `films/<film>/story.canvas`, `scenes/*.md` and `sketches/*.jpg` when the

@@ -1,6 +1,7 @@
 name: VDLC Picture Book
 
-# Sketch photo -> canvas -> script -> reference sheets -> scene pictures -> book PDF,
+# Sketch photo -> canvas -> script -> reference sheets -> scene pictures -> book PDF
+# -> quality control -> silent animatic (artifact only),
 # one numbered job per stage, like the SDLC pipeline. Each stage runs
 # `python -m vdlc <command> films/<film>`, which appends its report to the job summary,
 # then commits its outputs to the branch vdlc/<film>.
@@ -8,7 +9,8 @@ name: VDLC Picture Book
 # Start it: Run workflow with a film folder name, or open an issue labelled "vdlc"
 # whose body has a line "film: <folder>" (or add the label later).
 # A gate (✋) runs only when its stage passed or `start` skipped that stage on purpose,
-# so approving a gate never resumes a run whose stage failed.
+# so approving a gate never resumes a run whose stage failed. The silent animatic is the
+# exception: when it fails, the pull request still opens, without the animatic line.
 #
 # Engine and content: this file is the vdlc engine. It runs in the repository that
 # holds the films (cards/ and films/<film>/), checks out the engine's Python package
@@ -643,9 +645,74 @@ jobs:
             git push origin "HEAD:vdlc/$FILM"
           fi
 
-  pull-request:
-    name: 7 · ✋ Open the pull request
+  # Ollama plans each panel's seconds and camera move (book/shots.json, committed); ffmpeg
+  # renders the silent animatic, kept only as the run artifact. A failure here never stops the PR.
+  animatic:
+    name: 7 · Silent animatic
     needs: [resolve, qc]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.qc.result == 'success' }}
+    concurrency:
+      group: vdlc-${{ needs.resolve.outputs.film }}
+      cancel-in-progress: false
+    env:
+      FILM: ${{ needs.resolve.outputs.film }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: vdlc/${{ needs.resolve.outputs.film }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check out the vdlc engine
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.engine_repository || 'ly2xxx/.vdlc-films' }}
+          ref: ${{ inputs.engine_ref || 'main' }}
+          path: .vdlc-engine
+      - name: Install dependencies
+        run: |
+          pip install -r .vdlc-engine/requirements.txt
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Plan shots
+        id: shots
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.vdlc-engine
+        run: python -m vdlc shots "films/${{ needs.resolve.outputs.film }}"
+      - name: Render animatic
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.vdlc-engine
+        run: python -m vdlc animatic "films/${{ needs.resolve.outputs.film }}" --force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: animatic
+          path: films/${{ needs.resolve.outputs.film }}/book/*-animatic.mp4
+          if-no-files-found: error
+      # Keep the shot plan even when the render fails; *.mp4 is in .gitignore.
+      - name: Commit and push
+        if: ${{ !cancelled() && steps.shots.outcome == 'success' }}
+        shell: bash
+        env:
+          FILM: ${{ needs.resolve.outputs.film }}
+          STAGE: animatic
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A "films/$FILM"
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "vdlc: $STAGE $FILM"
+            git push origin "HEAD:vdlc/$FILM"
+          fi
+
+  pull-request:
+    name: 8 · ✋ Open the pull request
+    needs: [resolve, qc, animatic]
     runs-on: ubuntu-latest
     environment: vdlc-review
     if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.qc.result == 'success' }}
@@ -669,6 +736,7 @@ jobs:
           BACKEND: ${{ needs.resolve.outputs.backend }}
           QC: ${{ needs.qc.outputs.qc }}
           QC_MINUTES: ${{ needs.qc.outputs.minutes }}
+          ANIMATIC: ${{ needs.animatic.result }}
         run: |
           set -euo pipefail
           PR_TITLE="VDLC Picture Book: $FILM"
@@ -699,6 +767,9 @@ jobs:
           esac
           if [ -n "$QC_NOTE" ]; then
             PR_BODY="$(printf '%s\n\n%s' "$QC_NOTE" "$PR_BODY")"
+          fi
+          if [ "$ANIMATIC" = "success" ]; then
+            PR_BODY="$(printf '%s\n\n%s' "$PR_BODY" "Silent animatic: the animatic artifact of run ${{ github.run_id }}.")"
           fi
           OPEN=$(grep -cE '^Answer:[[:space:]]*$' "films/$FILM/questions.md" 2>/dev/null || true)
           OPEN=${OPEN:-0}

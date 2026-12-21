@@ -26,3 +26,16 @@ Deviations:
 - The blocklist check covers only the new lines, not the whole proposed scene body. The fixture's `s2a-commute.md` quotes "Ben Stiller" in its transcription (the notebook's direction for people), and README's gotcha says scene transcriptions can quote blocked names; checking the whole body would reject every answer in such a scene. An added test, `test_answers_blocked_name_elsewhere_in_scene_does_not_block`, proves an answer there still applies, and the "blocked term" invalid reply still fails.
 - The question's line is compared with each `old` after stripping, because questions store the stripped line while `old` is a whole body line.
 - `_validate_changes` takes the blocklist terms rather than the film root, so they're read once per question.
+
+## Phase 3: Note answers and scene prompt notes
+
+Status: built. Files changed: `vdlc/answers.py`, `vdlc/script.py`, `tests/test_answers.py`, `tests/test_script.py`.
+
+A `note` answer appends `- <question> <answer>` to the scene's `## Author notes` section (created at the end when missing, else added after the section's last line). `scene_prompt` adds `Author notes (follow them):\n<section>` when the section has text; the narration rule still ends the prompt.
+
+Commands and results:
+- `sdlc_stage.py verify … --phase 3`: Result PASSED, 109 passed (answers and script tests), scope: 4 files, all inside the targets.
+
+Deviations:
+- A note is found by its `File:` line when it has one, else by its `Scene:` id. The plan used `File:` only, but the design (Piece 1) defines a note as a block "with `Scene:` and `Question:`" added by the quality-control session, which may have no `File:`. Added test `test_answers_note_found_by_scene_id_without_file`. A `File:` outside the film folder is refused like a missing file (tested).
+- The scene-prompt test first appends an `## Author notes` section, because the existing `_set_section` helper only replaces a section that already exists.

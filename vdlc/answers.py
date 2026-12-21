@@ -171,6 +171,44 @@ def _apply_guess(question: Question, film: Film, film_path: Path, post_json: Pos
     return _complex_guess(question, scene, body, film, post_json, report)
 
 
+def _append_author_note(body: str, line: str) -> str:
+    lines = body.split("\n")
+    if "## Author notes" not in lines:
+        while lines and not lines[-1].strip():
+            lines.pop()
+        if lines:
+            lines.append("")
+        return "\n".join(lines + ["## Author notes", line, ""])
+    start = lines.index("## Author notes")
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    last = max((i for i in range(start, end) if lines[i].strip()), default=start)
+    lines.insert(last + 1, line)
+    return "\n".join(lines)
+
+
+def _note_path(film: Film, film_path: Path, question: Question) -> Path | None:
+    """The note's scene file: its File: line when given, else the scene named by Scene:."""
+    root = film_path.resolve()
+    if question.file:
+        path = (film_path / question.file).resolve()
+        if root not in path.parents or not path.is_file():
+            return None
+        return path
+    scene = _find_scene(film, film_path, question)
+    return scene.path if scene is not None else None
+
+
+def _apply_note(film: Film, film_path: Path, question: Question, report: Report) -> bool:
+    path = _note_path(film, film_path, question)
+    if path is None:
+        _warn(report, question, "scene file not found")
+        return False
+    body = _read_front_matter(path)[1]
+    note = f"- {question.question} {question.answer}"
+    _write_scene_body(path, body, _append_author_note(body, note))
+    return True
+
+
 def answers_film(film_path: str | Path, post_json: PostJson | None = None) -> tuple[Report, bool]:
     path = Path(film_path)
     if not path.is_dir():
@@ -191,6 +229,8 @@ def answers_film(film_path: str | Path, post_json: PostJson | None = None) -> tu
             done = _apply_title(film, question, path, report)
         elif question.kind == "guess":
             done = _apply_guess(question, film, path, post_json, report)
+        elif question.kind == "note":
+            done = _apply_note(film, path, question, report)
         if done:
             applied.add(question.id)
             report.add("ok", f"question {question.id}", "applied")

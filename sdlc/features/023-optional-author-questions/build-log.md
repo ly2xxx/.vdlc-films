@@ -26,3 +26,13 @@ Deviations:
 - `skipped` is a set of ids, like `applied`, instead of a list rewritten by index; the result is the same.
 - `test_answers_skips_empty_and_already_applied_answers` now expects `0 applied, 0 skipped, 1 open`.
 - Extra test `test_answers_skip_mixed_with_applied_and_open`: applied, skipped and open together, and an answer that only starts with "skip" is applied as an ordinary answer.
+
+## Phase 3: Document optional questions and skip
+
+Status: done. Files changed: `README.md`, `tests/test_readme.py`.
+
+The **Author questions** paragraph now says questions are optional and never block the run, and that a header line which only explains `[guess: …]` is not asked. The **Answering questions** paragraph says `skip` closes a question without changing anything (`Status: skipped`), and that an empty answer stays open while the run continues.
+
+Commands: `python -m pytest tests/test_readme.py -v`: 26 passed. `sdlc_stage.py verify --phase 3 --full` exit 0. Full suite: 611 passed.
+
+Deviations: the two paragraphs were edited in place rather than rewritten, so the existing sentences and their tests stay as they were. The tests share a small `_paragraph` helper, and the skip test also checks `Status: skipped`.

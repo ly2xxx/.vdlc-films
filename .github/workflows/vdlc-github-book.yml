@@ -478,6 +478,8 @@ jobs:
     name: 5 · Book PDF
     needs: [resolve, review-refs, pictures]
     runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
     if: ${{ !cancelled() && needs.resolve.result == 'success' && (needs.pictures.result == 'success' || (needs.pictures.result == 'skipped' && needs.review-refs.result == 'success' && needs.resolve.outputs.start == 'book')) }}
     env:
       VDLC_IMAGE_BACKEND: ${{ needs.resolve.outputs.backend }}
@@ -505,6 +507,7 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}/.vdlc-engine
       - name: Commit and push
+        id: commit
         if: ${{ !cancelled() }}
         shell: bash
         env:
@@ -522,13 +525,112 @@ jobs:
             git commit -m "vdlc: $STAGE $FILM"
             git push origin "HEAD:vdlc/$FILM"
           fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-  pull-request:
-    name: 6 · ✋ Open the pull request
+  qc:
+    name: 6 · ⏸ Quality control
     needs: [resolve, book]
     runs-on: ubuntu-latest
-    environment: vdlc-review
+    timeout-minutes: 360
     if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.book.result == 'success' }}
+    concurrency:
+      group: vdlc-${{ needs.resolve.outputs.film }}
+      cancel-in-progress: false
+    env:
+      VDLC_QC_MINUTES: ${{ vars.VDLC_QC_MINUTES || '60' }}
+      FILM: ${{ needs.resolve.outputs.film }}
+    outputs:
+      qc: ${{ steps.wait.outputs.qc }}
+      minutes: ${{ steps.wait.outputs.minutes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: vdlc/${{ needs.resolve.outputs.film }}
+          fetch-depth: 0
+      # The driving Claude session checks the book and pushes book/qc.md (and any text
+      # fixes or illustrations) to vdlc/<film>; any commit after the book job's counts.
+      - name: Wait for qc.md
+        id: wait
+        shell: bash
+        env:
+          BOOK_SHA: ${{ needs.book.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$VDLC_QC_MINUTES" =~ ^[0-9]+$ ]]; then
+            echo "::error::VDLC_QC_MINUTES must be a whole number from 0 to 300."
+            exit 1
+          fi
+          MINUTES=$((10#$VDLC_QC_MINUTES))
+          if [ "$MINUTES" -gt 300 ]; then
+            echo "::error::VDLC_QC_MINUTES must be a whole number from 0 to 300."
+            exit 1
+          fi
+          echo "minutes=$MINUTES" >> "$GITHUB_OUTPUT"
+          if [ "$MINUTES" -eq 0 ]; then
+            echo "qc=skipped" >> "$GITHUB_OUTPUT"
+            echo "Quality control skipped (VDLC_QC_MINUTES=0)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          START="$BOOK_SHA"
+          echo "Waiting up to $MINUTES minutes for films/$FILM/book/qc.md on vdlc/$FILM" >> "$GITHUB_STEP_SUMMARY"
+          DEADLINE=$((SECONDS + MINUTES * 60))
+          while [ "$SECONDS" -lt "$DEADLINE" ]; do
+            if git fetch -q origin "vdlc/$FILM"; then
+              FOUND=$(git log --format=%H "$START..FETCH_HEAD" -- "films/$FILM/book/qc.md")
+              if [ -n "$FOUND" ]; then
+                git merge --ff-only FETCH_HEAD
+                echo "qc=done" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            fi
+            sleep 30
+          done
+          echo "qc=timeout" >> "$GITHUB_OUTPUT"
+          echo "No qc.md arrived within $MINUTES minutes." >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.wait.outputs.qc == 'done'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check out the vdlc engine
+        if: steps.wait.outputs.qc == 'done'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.engine_repository || 'ly2xxx/.vdlc-films' }}
+          ref: ${{ inputs.engine_ref || 'main' }}
+          path: .vdlc-engine
+      - name: Install dependencies
+        if: steps.wait.outputs.qc == 'done'
+        run: pip install -r .vdlc-engine/requirements.txt
+      - name: Rebuild book
+        if: steps.wait.outputs.qc == 'done'
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.vdlc-engine
+        run: python -m vdlc book "films/$FILM" --force
+      - name: Commit and push
+        if: steps.wait.outputs.qc == 'done'
+        shell: bash
+        env:
+          FILM: ${{ needs.resolve.outputs.film }}
+          STAGE: qc
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # cards/ holds new cards, the sheets in cards/refs and the front matter that points at them.
+          git add -A "films/$FILM" cards
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "vdlc: $STAGE $FILM"
+            git push origin "HEAD:vdlc/$FILM"
+          fi
+
+  pull-request:
+    name: 7 · ✋ Open the pull request
+    needs: [resolve, qc]
+    runs-on: ubuntu-latest
+    environment: vdlc-review
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.qc.result == 'success' }}
     concurrency:
       group: vdlc-${{ needs.resolve.outputs.film }}
       cancel-in-progress: false

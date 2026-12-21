@@ -88,7 +88,14 @@ Read from the code on 2026-12-20. Use these exactly.
   `_check_backend(check)`, `_manifest_backend(script, checks)`; `book.json` has
   top-level `backend`. `tests/conftest.py` autouse fixture `_default_gemini_key`
   sets `GEMINI_API_KEY=test-key` for every test. 230 tests.
-- Known gaps from piece 1's review (piece 2 fixes both): a non-empty
+- Piece 2 (PR 68): workflow input `image_backend` (auto|gemini|sketch) and an
+  optional issue line `image_backend: <value>`; `resolve` output `backend` and a
+  summary line "Image backend: sketch draft (no GEMINI_API_KEY)" / "Image
+  backend: Gemini"; jobs `refs`, `pictures`, `book` get `VDLC_IMAGE_BACKEND`;
+  sketch PR title "VDLC Picture Book (sketch draft): $FILM". README rewritten
+  (`tests/test_readme.py`). Unreadable sketch fails only its panel; `existing`
+  counts as `gemini` in `book.json`. 256 tests.
+- Fixed in piece 2: piece 1's review gaps: a non-empty
   but unreadable sketch makes `_save_sketch_jpeg` raise `PIL.UnidentifiedImageError`
   (a crash, not a failed panel); `_manifest_backend` counts `existing` as
   neither gemini nor sketch, so a book of only kept pictures says "mixed".

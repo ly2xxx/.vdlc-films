@@ -23,7 +23,7 @@ name: VDLC Picture Book
 #
 # One-time setup (Settings):
 #   Secrets: OLLAMA_API_KEY (text and vision), GEMINI_API_KEY (reference sheets and pictures).
-#   Optional variables: VDLC_TEXT_MODEL, VDLC_VISION_MODEL, VDLC_IMAGE_MODEL, VDLC_MAX_IMAGES.
+#   Optional variables: VDLC_TEXT_MODEL, VDLC_VISION_MODEL, VDLC_IMAGE_MODEL, VDLC_MAX_IMAGES, VDLC_QC_MINUTES.
 #   Environments -> vdlc-review -> Required reviewers, to pause at each ✋ job.
 #   Actions -> General -> "Allow GitHub Actions to create and approve pull requests",
 #   so the last job can open the pull request.

@@ -89,6 +89,14 @@ Read from the code on Dec 21, 2026 (main at 5fb22e7). Use these exactly.
 
 ## Done
 
+- Piece 1 (PR 126, feature 018): `vdlc/questions.py` with `GUESS`,
+  `Question(id, kind, scene, file, line, question, answer, status)`,
+  `collect_questions(film)`, `render_questions(film_name, questions)`,
+  `read_questions(path)` and `questions_film(film_path)`; a guess question's
+  `question` is its line. CLI `questions`. Job `book` has step
+  "Write author questions" (`id: questions`); "Open pull request" adds the
+  open-question count. README **Author questions** paragraph. 427 tests.
+
 ## Piece 1: Author questions file
 
 The book run writes the author's open questions to `films/<film>/questions.md`.
@@ -153,7 +161,9 @@ A run from `script` applies the answered questions, then writes the script.
   "films/$FILM/story.canvas"` fails, writes `flag=--force` to
   `$GITHUB_OUTPUT`; "Run script" appends `${{ steps.answers.outputs.flag }}`
   after the existing force expression.
-- README: a **Answering questions** paragraph in `## Quality control`.
+- README: a **Answering questions** paragraph in `## Quality control`, and
+  the **Author questions** paragraph says equal lines in one scene share one
+  question.
 - Tests: `tests/test_answers.py`; a `scene_prompt` test in
   tests/test_script.py; workflow and README tests.
 

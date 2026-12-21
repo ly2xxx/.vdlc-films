@@ -4,7 +4,7 @@ Design: [`docs/vdlc-loop.md`](../../docs/vdlc-loop.md) · Base branch: `main` ·
 
 | Piece | Feature | Issue | Pull request | Status |
 | :-- | :-- | :-- | :-- | :-- |
-| 1: Author questions file | | | | planned |
+| 1: Author questions file | 018-vdlc-loop-piece-1-author-questions | #121 | #126 | merged |
 | 2: Apply author answers | | | | planned |
 | 3: Character kit and cast page | | | | planned |
 | 4: Shot plan | | | | planned |
@@ -22,10 +22,11 @@ only.
 
 ## Next
 
-Start piece 1 once the design is merged.
+Start piece 2.
 
 ## Deviations and follow-ups
 
 - The vdlc-plugin skills (vdlc-github-book) need updating outside the pipeline:
   answering questions (after piece 2), drawing kits (after piece 3), the job
   numbers 7 and 8 (after piece 5).
+- Piece 1: deviations: a malformed title node gives no title question (caught `ScriptValidationError`); the PR-body question line is its own paragraph; extra tests (round trip, the PR step's count run in bash). Ollama review concerns (test gaps): guess tests reuse the module's `GUESS`; no test of a QC note plus the question paragraph together; `Status: open` notes untested; README didn't mention that equal lines share a question (piece 2 fixes the wording). Claude reviewed and merged PR 126.

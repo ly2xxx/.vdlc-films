@@ -4,3 +4,4 @@
 *.png
 .obsidian/workspace*.json
 .trash/
+.vdlc-engine/

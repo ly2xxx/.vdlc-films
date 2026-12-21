@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 WORKFLOW = (ROOT / ".github/workflows/vdlc-github-book.yml").read_text(encoding="utf-8")
 
-HEADINGS = ["What it does", "One-time setup", "Run it", "Sketch draft", "Outputs",
+HEADINGS = ["What it does", "Engine and content repositories", "One-time setup", "Run it", "Sketch draft", "Outputs",
             "Exit codes and costs", "Obsidian vault"]
 
 
@@ -93,3 +93,11 @@ def test_obsidian_vault():
     section = _section("Obsidian vault")
     assert "Open the repository folder as a vault" in section
     assert "`cards/`" in section and "`films/" in section
+
+
+def test_engine_and_content_section():
+    section = _section("Engine and content repositories")
+    assert "templates/vdlc-book.yml" in section
+    assert "`engine_ref`" in section and "secrets: inherit" in section
+    assert "content" in _section("One-time setup")
+    assert (ROOT / "templates/vdlc-book.yml").exists()

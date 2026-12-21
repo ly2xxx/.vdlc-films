@@ -10,6 +10,17 @@ name: VDLC Picture Book
 # A gate (✋) runs only when its stage passed or `start` skipped that stage on purpose,
 # so approving a gate never resumes a run whose stage failed.
 #
+# Engine and content: this file is the vdlc engine. It runs in the repository that
+# holds the films (cards/ and films/<film>/), checks out the engine's Python package
+# from `engine_repository` into .vdlc-engine, and commits outputs to the content repo.
+# A content repository calls it with a thin caller workflow:
+#   jobs:
+#     book:
+#       uses: ly2xxx/.github-film/.github/workflows/vdlc-github-book.yml@main
+#       with: { film: ..., engine_ref: main }
+#       secrets: inherit
+# Every setting below is then made on the content repository, not on the engine.
+#
 # One-time setup (Settings):
 #   Secrets: OLLAMA_API_KEY (text and vision), GEMINI_API_KEY (reference sheets and pictures).
 #   Optional variables: VDLC_TEXT_MODEL, VDLC_VISION_MODEL, VDLC_IMAGE_MODEL, VDLC_MAX_IMAGES.
@@ -43,6 +54,43 @@ on:
         options: [auto, gemini, sketch]
   issues:
     types: [opened, labeled]
+  workflow_call:
+    inputs:
+      film:
+        description: "Film folder name; empty when the caller ran on an issue (read from its body)"
+        required: false
+        default: ""
+        type: string
+      start:
+        description: "Stage to start from: auto, canvas, script, refs, pictures or book"
+        required: false
+        default: auto
+        type: string
+      force:
+        description: "Force stage outputs"
+        required: false
+        default: false
+        type: boolean
+      image_backend:
+        description: "Image backend: auto, gemini or sketch"
+        required: false
+        default: auto
+        type: string
+      engine_repository:
+        description: "Repository that holds the vdlc engine (the vdlc Python package)"
+        required: false
+        default: ly2xxx/.github-film
+        type: string
+      engine_ref:
+        description: "Branch, tag or SHA of the engine to run; keep it equal to the @ref in uses:"
+        required: false
+        default: main
+        type: string
+    secrets:
+      OLLAMA_API_KEY:
+        required: false
+      GEMINI_API_KEY:
+        required: false
 
 permissions:
   contents: write
@@ -188,10 +236,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check out the vdlc engine
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.engine_repository || 'ly2xxx/.github-film' }}
+          ref: ${{ inputs.engine_ref || 'main' }}
+          path: .vdlc-engine
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r .vdlc-engine/requirements.txt
       - name: Run canvas
         run: python -m vdlc canvas "films/${{ needs.resolve.outputs.film }}" ${{ needs.resolve.outputs.force == 'true' && '--force' || '' }}
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.vdlc-engine
       - name: Commit and push
         if: ${{ !cancelled() }}
         shell: bash
@@ -243,10 +299,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check out the vdlc engine
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.engine_repository || 'ly2xxx/.github-film' }}
+          ref: ${{ inputs.engine_ref || 'main' }}
+          path: .vdlc-engine
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r .vdlc-engine/requirements.txt
       - name: Run script
         run: python -m vdlc script "films/${{ needs.resolve.outputs.film }}" ${{ needs.resolve.outputs.force == 'true' && '--force' || '' }}
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.vdlc-engine
       - name: Commit and push
         if: ${{ !cancelled() }}
         shell: bash
@@ -300,10 +364,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check out the vdlc engine
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.engine_repository || 'ly2xxx/.github-film' }}
+          ref: ${{ inputs.engine_ref || 'main' }}
+          path: .vdlc-engine
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r .vdlc-engine/requirements.txt
       - name: Run refs
         run: python -m vdlc refs "films/${{ needs.resolve.outputs.film }}" ${{ needs.resolve.outputs.force == 'true' && '--force' || '' }}
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.vdlc-engine
       - name: Commit and push
         if: ${{ !cancelled() }}
         shell: bash
@@ -357,10 +429,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check out the vdlc engine
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.engine_repository || 'ly2xxx/.github-film' }}
+          ref: ${{ inputs.engine_ref || 'main' }}
+          path: .vdlc-engine
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r .vdlc-engine/requirements.txt
       - name: Run pictures
         run: python -m vdlc pictures "films/${{ needs.resolve.outputs.film }}" ${{ needs.resolve.outputs.force == 'true' && '--force' || '' }}
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.vdlc-engine
       - name: Add picture thumbnails to summary
         if: ${{ !cancelled() }}
         shell: bash
@@ -412,10 +492,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check out the vdlc engine
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.engine_repository || 'ly2xxx/.github-film' }}
+          ref: ${{ inputs.engine_ref || 'main' }}
+          path: .vdlc-engine
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r .vdlc-engine/requirements.txt
       - name: Run book
         run: python -m vdlc book "films/${{ needs.resolve.outputs.film }}" ${{ needs.resolve.outputs.force == 'true' && '--force' || '' }}
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.vdlc-engine
       - name: Commit and push
         if: ${{ !cancelled() }}
         shell: bash

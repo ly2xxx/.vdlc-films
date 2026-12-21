@@ -1,9 +1,13 @@
-# vdlc-films
+# .github-film (vdlc engine)
 
-Content repo, Obsidian vault and picture-book pipeline for the vdlc (video
-lifecycle) project. It turns a hand-drawn storyboard into a readable picture
-book, `book.pdf`, plus a manifest, `book.json`, for the later video stage. It is
-kept separate from the sdlc repos: it calls nothing in them at run time.
+The engine of the vdlc (video lifecycle) project: the `vdlc` Python package, its
+tests and the **VDLC Picture Book** workflow. It turns a hand-drawn storyboard
+into a readable picture book, `book.pdf`, plus a manifest, `book.json`, for the
+later video stage. The films themselves (cards, sketches, canvases and books)
+live in a separate content repository, such as `ly2xxx/yang_film_studio`, which
+calls this workflow. It is kept separate from the sdlc repos: it calls nothing in
+them at run time. (This repository was `ly2xxx/vdlc-films`; GitHub redirects the
+old name.)
 
 ## What it does
 
@@ -26,9 +30,32 @@ The last job, **6 · ✋ Open the pull request**, opens a pull request from
 `vdlc/<film>` into `main` and uploads the PDF as the `book-pdf` artifact. Every
 stage writes its report into the job summary; stage 4 adds picture thumbnails.
 
+## Engine and content repositories
+
+- **Engine** (this repository): `vdlc/`, `tests/`, `docs/` and the reusable
+  workflow `.github/workflows/vdlc-github-book.yml` (`on: workflow_call`).
+- **Content repository** (one per studio, e.g. `ly2xxx/yang_film_studio`):
+  `cards/`, `films/<film>/` and a thin caller workflow copied from
+  [`templates/vdlc-book.yml`](templates/vdlc-book.yml) to
+  `.github/workflows/vdlc-book.yml`. Its default branch must be `main`.
+
+Each job checks out the content repository, then the engine into
+`.vdlc-engine/` (`engine_repository`, default `ly2xxx/.github-film`, at
+`engine_ref`, default `main`), installs the engine's requirements and runs
+`python -m vdlc` from the content repository's root. Outputs are committed to
+the content repository. Keep `engine_ref` equal to the `@ref` in the caller's
+`uses:` line, for example both `main` or both a release tag.
+
+The caller passes `secrets: inherit`, so the secrets, variables, the `vdlc`
+label and the `vdlc-review` environment below are all set on the **content
+repository**, not on the engine. The engine must be readable by the content
+repository's runs: keep it public, or, if it is private, allow access under its
+Settings → Actions → General → Access, and note that the engine checkout then
+also needs a token with read access to it.
+
 ## One-time setup
 
-In the repository's **Settings**:
+In the content repository's **Settings**:
 
 1. **Secrets** (Secrets and variables → Actions):
    - `OLLAMA_API_KEY`: required. Pays for the canvas, script and vision checks
@@ -52,7 +79,7 @@ In the repository's **Settings**:
 
 ## Run it
 
-**Run workflow** (Actions → VDLC Picture Book) with these inputs:
+**Run workflow** (Actions → VDLC Picture Book, in the content repository) with these inputs:
 
 - `film` (required string): the folder name under `films/`, e.g. `001-walter-dad`.
 - `start` (choice `auto`, `canvas`, `script`, `refs`, `pictures`, `book`;
@@ -64,10 +91,12 @@ In the repository's **Settings**:
 `film: 001-walter-dad`, and optionally a line `image_backend: sketch`. Issue runs
 start at `auto` without `force`.
 
-**Locally**, from the repository root, with Python 3.12:
+**Locally**, from the content repository's root, with Python 3.12 and the
+engine cloned beside it:
 
 ```bash
-pip install -r requirements.txt
+pip install -r ../.github-film/requirements.txt
+export PYTHONPATH=../.github-film
 export OLLAMA_API_KEY=...        # and GEMINI_API_KEY=... for Gemini pictures
 python -m vdlc <command> films/<film>
 ```
@@ -127,7 +156,7 @@ example 10, for a first run. A sketch draft costs nothing for pictures.
 
 ## Obsidian vault
 
-Open the repository folder as a vault in Obsidian.
+Open the content repository folder as a vault in Obsidian.
 
 - `cards/`: reusable cards shared by every film: characters, props, styles,
   rules (the IP blocklist).

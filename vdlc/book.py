@@ -7,6 +7,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
+from reportlab.graphics import renderPDF
 from reportlab.graphics.shapes import Drawing
 from reportlab.lib.pagesizes import A5
 from reportlab.lib.utils import ImageReader
@@ -257,16 +258,45 @@ def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Pa
     for page in manifest["pages"]:
         label = str(page["panel"])
         picture_path = film_path / "book" / "pictures" / f"{page['panel']}.jpg"
+        illustration = None
+        if page.get("illustration"):
+            illustration = _load_illustration(_illustration_target(film_path, page["panel"]))
         y = height - margin
-        if picture_path.is_file():
-            img = ImageReader(str(picture_path))
-            iw, ih = img.getSize()
-            draw_w, draw_h = _fit_size(iw, ih, text_width, 300)
-            c.drawImage(img, (width - draw_w) / 2, y - draw_h, width=draw_w, height=draw_h,
-                        preserveAspectRatio=True, mask="auto")
-            y = y - draw_h - 18
-        y = draw_checked(label, page["narration"], margin, y, font_size=11, leading=14)
-        y -= 4
+        if illustration is not None:
+            # Comic layout: sketch on top, the illustration below it, narration in a caption box.
+            if picture_path.is_file():
+                img = ImageReader(str(picture_path))
+                iw, ih = img.getSize()
+                draw_w, draw_h = _fit_size(iw, ih, text_width, 140)
+                c.drawImage(img, (width - draw_w) / 2, y - draw_h, width=draw_w, height=draw_h,
+                            preserveAspectRatio=True, mask="auto")
+                y = y - draw_h - 10
+            d = illustration
+            s = min(text_width / d.width, 220 / d.height)
+            d.scale(s, s)
+            d.width *= s
+            d.height *= s
+            renderPDF.draw(d, c, (width - d.width) / 2, y - d.height)
+            y = y - d.height - 12
+            lines = _wrap(page["narration"], _font_for(page["narration"]), 11, text_width)
+            box_h = len(lines) * 14 + 12
+            c.setFillColorRGB(1, 1, 1)
+            c.setStrokeColorRGB(0, 0, 0)
+            c.setLineWidth(0.75)
+            c.rect(margin - 4, y - box_h, text_width + 8, box_h, stroke=1, fill=1)
+            c.setFillColorRGB(0, 0, 0)
+            draw_checked(label, page["narration"], margin, y - 16, font_size=11, leading=14)
+            y = y - box_h - 8
+        else:
+            if picture_path.is_file():
+                img = ImageReader(str(picture_path))
+                iw, ih = img.getSize()
+                draw_w, draw_h = _fit_size(iw, ih, text_width, 300)
+                c.drawImage(img, (width - draw_w) / 2, y - draw_h, width=draw_w, height=draw_h,
+                            preserveAspectRatio=True, mask="auto")
+                y = y - draw_h - 18
+            y = draw_checked(label, page["narration"], margin, y, font_size=11, leading=14)
+            y -= 4
         for item in page["dialogue"]:
             speaker = item.get("speaker", "")
             line = item.get("line", "")

@@ -72,6 +72,35 @@ def test_dialogue_lines_preserves_bullets():
     assert dialogue_lines("intro\n- 你好\n- 再见\n") == ["你好", "再见"]
 
 
+def test_dialogue_lines_parses_speaker_line_and_gloss():
+    assert dialogue_lines("- Dad: 你好 (Hello.)") == ["你好"]
+    assert dialogue_lines("- Dad: 你好 (Hello.)\n- Mum: 再见 (Goodbye.)") == ["你好", "再见"]
+
+
+def test_dialogue_lines_omits_stage_direction_bullets():
+    assert dialogue_lines("- (Dad turns to camera)") == []
+    assert dialogue_lines("- (Dad turns to camera)\n- Dad: 你好 (Hello.)") == ["你好"]
+
+
+def test_dialogue_lines_keeps_plain_and_malformed_bullets():
+    assert dialogue_lines("- 你好") == ["你好"]
+    assert dialogue_lines("- Dad: 你好") == ["Dad: 你好"]
+    assert dialogue_lines("") == []
+    assert dialogue_lines("intro\n- \n") == []
+
+
+def test_scene_prompt_bullets_use_parsed_spoken_lines(vault):
+    film = _film()
+    scene = _scene(film, dialogue="- (Dad turns to camera)\n- Dad: 你好 (Hello.)")
+    prompt = scene_prompt(scene, film, "T", "L", [])
+    match = re.search(r"\(the bullets are: (\[.*?\])\)", prompt)
+    assert match is not None
+    assert json.loads(match.group(1)) == ["你好"]
+    assert "Dad" not in match.group(1)
+    assert "Hello." not in match.group(1)
+    assert "(Dad turns to camera)" not in match.group(1)
+
+
 def test_scene_prompt_uses_action_dialogue_cards_and_previous_panels(vault):
     film = _film()
     scene = _scene(film, action="ACTION_X", dialogue="- 你好", body="## Other\nOTHER_X", ad_slots="AD_X")
@@ -166,6 +195,71 @@ def test_validate_panels_rejects_dialogue_mismatch(vault, lines):
     panels = [_panel(scene, 1, [_line(line) for line in lines])]
     with pytest.raises(ScriptValidationError):
         validate_panels(scene, {"panels": panels}, film, blocklist(film.root))
+
+
+@pytest.mark.parametrize(
+    "dialogue",
+    [
+        "- Dad: 你好 (Hello.)\n- Mum: 再见 (Goodbye.)",
+        "- Dad: 你好 (Hello.)\n- (Dad turns to camera)\n- Mum: 再见 (Goodbye.)",
+    ],
+)
+def test_validate_panels_accepts_parsed_spoken_lines_in_order(vault, dialogue):
+    film = _film()
+    scene = _scene(film, dialogue=dialogue)
+    panels = [
+        _panel(scene, 1, [{"speaker": "Dad", "line": "你好", "gloss": "Hello."}]),
+        _panel(scene, 2, [{"speaker": "Mum", "line": "再见", "gloss": "Goodbye."}]),
+    ]
+    assert validate_panels(scene, {"panels": panels}, film, blocklist(film.root)) == panels
+
+
+def test_validate_panels_accepts_empty_dialogue_when_only_stage_direction(vault):
+    film = _film()
+    scene = _scene(film, dialogue="- (Dad turns to camera)")
+    panels = [_panel(scene, 1)]
+    assert validate_panels(scene, {"panels": panels}, film, blocklist(film.root)) == panels
+
+
+def test_validate_panels_rejects_dialogue_when_only_stage_direction(vault):
+    film = _film()
+    scene = _scene(film, dialogue="- (Dad turns to camera)")
+    panels = [_panel(scene, 1, [{"speaker": "Dad", "line": "你好", "gloss": "Hello."}])]
+    with pytest.raises(ScriptValidationError):
+        validate_panels(scene, {"panels": panels}, film, blocklist(film.root))
+
+
+@pytest.mark.parametrize("line", ["Dad: 你好", "你好 (Hello.)"])
+def test_validate_panels_rejects_speaker_or_gloss_in_spoken_line(vault, line):
+    film = _film()
+    scene = _scene(film, dialogue="- Dad: 你好 (Hello.)")
+    panels = [_panel(scene, 1, [{"speaker": "Dad", "line": line, "gloss": "Hello."}])]
+    with pytest.raises(ScriptValidationError):
+        validate_panels(scene, {"panels": panels}, film, blocklist(film.root))
+
+
+def test_validate_panels_rejects_parsed_spoken_line_order_mismatch(vault):
+    film = _film()
+    scene = _scene(film, dialogue="- Dad: 你好 (Hello.)\n- Mum: 再见 (Goodbye.)")
+    panels = [
+        _panel(
+            scene,
+            1,
+            [
+                {"speaker": "Mum", "line": "再见", "gloss": "Goodbye."},
+                {"speaker": "Dad", "line": "你好", "gloss": "Hello."},
+            ],
+        )
+    ]
+    with pytest.raises(ScriptValidationError):
+        validate_panels(scene, {"panels": panels}, film, blocklist(film.root))
+
+
+def test_validate_panels_ignores_speaker_label_for_matching(vault):
+    film = _film()
+    scene = _scene(film, dialogue="- Dad: 你好 (Hello.)")
+    panels = [_panel(scene, 1, [{"speaker": "Mum", "line": "你好", "gloss": "Hello."}])]
+    assert validate_panels(scene, {"panels": panels}, film, blocklist(film.root)) == panels
 
 
 def test_validate_panels_accepts_empty_dialogue(vault):

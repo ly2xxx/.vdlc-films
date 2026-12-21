@@ -23,3 +23,15 @@ Commands and results:
 - `sdlc_stage.py verify … --phase 2`: Result PASSED, 14 passed, scope: 2 files, all inside the targets.
 
 Deviations: none.
+
+## Phase 3: CLI and README
+
+Status: built. Files changed: `vdlc/__main__.py`, `README.md`, `tests/test_questions.py`, `tests/test_readme.py`.
+
+`python -m vdlc questions films/<film>` (no `--force`) runs `questions_film`; a missing film or `scenes/` exits 2 through the existing `FileNotFoundError` handling. README's Quality control section has the **Author questions** paragraph, placed before the narration paragraph.
+
+Commands and results:
+- `sdlc_stage.py verify … --phase 3`: Result PASSED, 35 passed (questions and README tests), scope: 4 files, all inside the targets.
+
+Deviations:
+- The CLI tests check the report's table rows (`| ok | questions |`, `| fail | input |`) rather than the bare words, which a path could also contain.

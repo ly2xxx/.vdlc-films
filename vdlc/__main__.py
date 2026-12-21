@@ -14,6 +14,7 @@ from vdlc.questions import questions_film
 from vdlc.refs import RefsInputError, refs_film
 from vdlc.report import Report
 from vdlc.script import script_film
+from vdlc.shots import shots_film
 from vdlc.vault import load_film
 
 
@@ -83,6 +84,9 @@ def build_parser() -> argparse.ArgumentParser:
     questions.add_argument("film")
     answers = commands.add_parser("answers", help="Apply the author's answers to a film.")
     answers.add_argument("film")
+    shots = commands.add_parser("shots", help="Plan shot durations and camera moves.")
+    shots.add_argument("film")
+    shots.add_argument("--force", action="store_true")
     return parser
 
 
@@ -105,6 +109,8 @@ def main(argv: list[str] | None = None) -> int:
             report, clean = questions_film(args.film)
         elif args.command == "answers":
             report, clean = answers_film(args.film)
+        elif args.command == "shots":
+            report, clean = shots_film(args.film, force=args.force)
         else:
             return 2
     except (

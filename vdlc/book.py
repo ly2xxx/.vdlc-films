@@ -18,8 +18,10 @@ from reportlab.pdfgen import canvas
 from svglib.svglib import svg2rlg
 
 from vdlc.config import load_config, resolve_backend
+from vdlc.kit import kit_path, svg_problems
 from vdlc.layout import Box, layout_problems, text_line_box
 from vdlc.lint import planning_notes
+from vdlc.refs import selected_ids
 from vdlc.report import Report
 from vdlc.script import has_han
 
@@ -356,6 +358,28 @@ def _previous_pdf_name(json_path: Path) -> str | None:
     return None
 
 
+def _cast_entries(film_path: str | Path, script: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every character, then every prop, the script uses, with its kit's repo path or None."""
+    root = Path(film_path).parent.parent
+    character_ids, prop_ids = selected_ids(script)
+    return [
+        {"card": card_id, "kit": f"cards/kit/{card_id}.svg" if kit_path(root, card_id).is_file() else None}
+        for card_id in character_ids + prop_ids
+    ]
+
+
+def _cast_rows(report: Report, cast: list[dict[str, Any]], root: Path) -> None:
+    have_kit = [entry for entry in cast if entry["kit"] is not None]
+    missing = [entry["card"] for entry in cast if entry["kit"] is None]
+    note = f"{len(have_kit)} of {len(cast)} cards have a kit"
+    if missing:
+        note += "; missing: " + ", ".join(missing)
+    report.add("ok", "cast", note)
+    for entry in have_kit:
+        for problem in svg_problems(root / entry["kit"]):
+            report.add("warn", f"card {entry['card']} kit", problem)
+
+
 def book_film(film_path: str | Path, force: bool = False, allow_failed: bool = False) -> tuple[Report, bool]:
     film = Path(film_path)
     resolve_backend(load_config())
@@ -398,6 +422,8 @@ def book_film(film_path: str | Path, force: bool = False, allow_failed: bool = F
         report.add("ok", "illustrations", f"{illustrated} of {len(pages)} panels illustrated")
     manifest = {"film": film.name, "title": script["title"], "logline": script["logline"], "pages": pages}
     manifest["backend"] = _manifest_backend(script, checks)
+    manifest["cast"] = _cast_entries(film, script)
+    _cast_rows(report, manifest["cast"], film.parent.parent)
     manifest["pdf"] = new_name
     problems: list[tuple[str, str]] = []
     # problems goes fifth by position: tests replace _write_pdf with a positional-only stub.

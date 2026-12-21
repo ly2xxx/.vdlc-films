@@ -12,3 +12,18 @@ Commands and results:
 Deviations:
 - A file with `<!DOCTYPE` or `<!ENTITY` is not parsed at all: after "entities are not allowed" (and the size problem, if any) `svg_problems` returns. Parsing a document that declares entities risks entity expansion, and the kit is refused either way. So the plan's order test is split: `test_problem_order_no_duplicates` checks size, element and link problems in order without entities, and `test_entities_stop_before_parsing` checks entities stop the checks.
 - Extra tests: a good kit has no problems, `svg2rlg` raising, `<text>` reported as not allowed.
+
+## Phase 2: Cast manifest and report rows
+
+Status: built. Files changed: `vdlc/book.py`, `tests/test_book.py`.
+
+`_cast_entries(film_path, script)` lists the script's characters then props (`selected_ids`) with `cards/kit/<id>.svg` or None; `_cast_rows` adds `ok cast "<k> of <n> cards have a kit"` (plus `; missing: …`) and one `warn card <id> kit` row per problem. `book_film` puts the list in `manifest["cast"]` before writing the PDF. No cast page yet.
+
+Commands and results:
+- `sdlc_stage.py verify … --phase 2`: Result PASSED, scope: 2 files, all inside the targets.
+- `python -m pytest -q tests/test_book.py`: all passed.
+
+Deviations:
+- `test_manifest_shape_and_repo_relative_paths` pins the manifest's exact keys; `cast` is added to its set, as the plan allows. The design's Piece 3 section didn't name that test, but the new manifest key can't be added otherwise.
+- The tests read `row.note` (the `ReportRow` field) where the plan wrote `.detail`.
+- Extra test `test_cast_manifest_from_script_cards`: the cast comes from the script's real `characters` and `props`, not only the stubbed `selected_ids`.

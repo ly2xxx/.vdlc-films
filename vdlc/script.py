@@ -43,10 +43,20 @@ def dialogue_lines(section: str) -> list[str]:
     lines = []
     for line in (section or "").splitlines():
         stripped = line.strip()
-        if stripped.startswith("- "):
-            text = stripped[2:].strip()
-            if text:
-                lines.append(text)
+        if not stripped.startswith("- "):
+            continue
+        text = stripped[2:].strip()
+        if not text:
+            continue
+        if text.startswith("(") and text.endswith(")"):
+            continue
+        match = re.fullmatch(r"([^:]+):\s*(.+?)\s*\(([^()]*)\)", text)
+        if match:
+            spoken = match.group(2).strip()
+            if spoken:
+                lines.append(spoken)
+                continue
+        lines.append(text)
     return lines
 
 

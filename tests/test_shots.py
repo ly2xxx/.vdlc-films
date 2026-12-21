@@ -129,3 +129,200 @@ def test_default_shots_empty_narration_is_three_seconds():
 def test_default_shots_pass_validation():
     script = _script(_scene(_panel("p1", "Short."), _panel("p2", " ".join(["w"] * 40))))
     validate_shots({"shots": default_shots(script)}, ["p1", "p2"])
+
+
+# shots_film
+
+from vdlc.shots import shots_film  # noqa: E402
+
+
+def _fake_post(replies, calls):
+    def post(url, headers, body):
+        calls.append(body["messages"][0]["content"])
+        reply = replies.pop(0)
+        return {"message": {"content": reply if isinstance(reply, str) else json.dumps(reply)}}
+    return post
+
+
+def _raising_post(exc, calls):
+    def post(url, headers, body):
+        calls.append(body)
+        raise exc
+    return post
+
+
+def _never_post(url, headers, body):
+    raise AssertionError("chat must not be called")
+
+
+def _two_panels(film):
+    _write_script(film, [_scene(_panel("p1", "Dad sits alone among the quiet rows of screens."),
+                                _panel("p2", "He looks up."))])
+
+
+def _plan(film):
+    return json.loads((film / "book/shots.json").read_text(encoding="utf-8"))
+
+
+def test_shots_film_writes_valid_ollama_plan(vault):
+    film = _film(vault)
+    _two_panels(film)
+    calls = []
+    reply = {"shots": [{"panel": "p1", "seconds": 5, "move": "zoom-in"},
+                       {"panel": "p2", "seconds": 3, "move": "pan-left"}]}
+    report, clean = shots_film(FILM, post_json=_fake_post([reply], calls))
+    assert clean is True
+    assert len(calls) == 1
+    plan = _plan(film)
+    assert set(plan) == {"film", "source", "seconds", "shots"}
+    assert plan == {"film": "001-walter-dad", "source": "ollama", "seconds": 8, "shots": reply["shots"]}
+    assert _rows(report, "shots") == [("ok", "shots", "2 shots, 8 s")]
+
+
+def test_shots_film_reuses_matching_existing_file(vault):
+    film = _film(vault)
+    _two_panels(film)
+    path = film / "book/shots.json"
+    path.write_text(json.dumps({"film": "x", "source": "ollama", "seconds": 7,
+                                "shots": [{"panel": "p1", "seconds": 4, "move": "hold"},
+                                          {"panel": "p2", "seconds": 3, "move": "hold"}]}), encoding="utf-8")
+    before = path.read_bytes()
+    report, clean = shots_film(FILM, post_json=_never_post)
+    assert clean is True
+    assert path.read_bytes() == before
+    assert _rows(report, "shots") == [("ok", "shots", "exists")]
+
+
+def test_shots_film_force_replaces_existing_file(vault):
+    film = _film(vault)
+    _two_panels(film)
+    (film / "book/shots.json").write_text(json.dumps({"shots": [{"panel": "p1"}, {"panel": "p2"}]}),
+                                          encoding="utf-8")
+    calls = []
+    shots_film(FILM, force=True, post_json=_fake_post([_valid("p1", "p2", seconds=6)], calls))
+    assert len(calls) == 1
+    plan = _plan(film)
+    assert plan["source"] == "ollama"
+    assert plan["seconds"] == 12
+
+
+def test_shots_film_replans_when_panel_ids_change(vault):
+    film = _film(vault)
+    _two_panels(film)
+    (film / "book/shots.json").write_text(json.dumps({"shots": [{"panel": "p1"}, {"panel": "old"}]}),
+                                          encoding="utf-8")
+    calls = []
+    shots_film(FILM, post_json=_fake_post([_valid("p1", "p2")], calls))
+    assert [shot["panel"] for shot in _plan(film)["shots"]] == ["p1", "p2"]
+    assert _plan(film)["source"] == "ollama"
+
+
+@pytest.mark.parametrize("existing", ["not json", json.dumps({"film": "x"}), json.dumps({"shots": "bad"}),
+                                      json.dumps(["p1", "p2"]), json.dumps({"shots": [{"panel": 1}, {}]})])
+def test_shots_film_replans_unreadable_or_missing_shot_list(vault, existing):
+    film = _film(vault)
+    _two_panels(film)
+    (film / "book/shots.json").write_text(existing, encoding="utf-8")
+    calls = []
+    shots_film(FILM, post_json=_fake_post([_valid("p1", "p2")], calls))
+    assert len(calls) == 1
+    assert _plan(film)["source"] == "ollama"
+
+
+def test_shots_film_default_when_replanning_fails_after_bad_existing(vault):
+    film = _film(vault)
+    _two_panels(film)
+    (film / "book/shots.json").write_text("not json", encoding="utf-8")
+    calls = []
+    report, clean = shots_film(FILM, post_json=_fake_post([{"shots": []}, {"shots": []}], calls))
+    assert clean is True
+    assert _plan(film)["source"] == "default"
+    rows = _rows(report, "shots")
+    assert [row[0] for row in rows] == ["warn"]
+    assert rows[0][2].endswith("; default plan")
+
+
+def test_shots_film_retries_once_then_uses_valid_reply(vault):
+    film = _film(vault)
+    _two_panels(film)
+    calls = []
+    bad = _valid("p1", "p2", move="shake")
+    report, _ = shots_film(FILM, post_json=_fake_post([bad, _valid("p1", "p2")], calls))
+    assert len(calls) == 2
+    # The retry tells Ollama what was wrong.
+    assert "previous reply was invalid" in calls[1]
+    assert "'shake' is not allowed" in calls[1]
+    assert _plan(film)["source"] == "ollama"
+    assert _rows(report, "shots") == [("ok", "shots", "2 shots, 8 s")]
+
+
+def test_shots_film_writes_default_after_two_invalid_replies(vault):
+    film = _film(vault)
+    _two_panels(film)
+    calls = []
+    report, clean = shots_film(FILM, post_json=_fake_post([_valid("p1"), _valid("p1", "p2", seconds=9)], calls))
+    assert clean is True
+    assert len(calls) == 2
+    plan = _plan(film)
+    script = json.loads((film / "book/script.json").read_text(encoding="utf-8"))
+    assert plan["source"] == "default"
+    assert plan["shots"] == default_shots(script)
+    assert plan["seconds"] == sum(shot["seconds"] for shot in plan["shots"])
+    rows = _rows(report, "shots")
+    assert rows == [("warn", "shots", "invalid shot plan: panel p1: seconds must be a whole number 2-8, got 9; "
+                                      "default plan")]
+
+
+@pytest.mark.parametrize("exc", [OSError("connection refused"), ValueError("bad json")])
+def test_shots_film_defaults_without_retry_on_chat_error(vault, exc):
+    film = _film(vault)
+    _two_panels(film)
+    calls = []
+    report, clean = shots_film(FILM, post_json=_raising_post(exc, calls))
+    assert clean is True
+    assert len(calls) == 1
+    assert _plan(film)["source"] == "default"
+    assert _rows(report, "shots") == [("warn", "shots", f"Ollama call failed: {exc}; default plan")]
+
+
+def test_shots_film_defaults_when_retry_call_fails(vault):
+    film = _film(vault)
+    _two_panels(film)
+    calls = []
+    replies = [_valid("p1")]
+
+    def post(url, headers, body):
+        calls.append(body)
+        if replies:
+            return {"message": {"content": json.dumps(replies.pop(0))}}
+        raise OSError("timed out")
+
+    report, _ = shots_film(FILM, post_json=post)
+    assert len(calls) == 2
+    assert _plan(film)["source"] == "default"
+    assert _rows(report, "shots") == [("warn", "shots", "Ollama call failed: timed out; default plan")]
+
+
+def test_shots_film_zero_panels_writes_empty_default_without_chat(vault):
+    film = _film(vault)
+    _write_script(film, [_scene()])
+    report, clean = shots_film(FILM, post_json=_never_post)
+    assert clean is True
+    assert _plan(film) == {"film": "001-walter-dad", "source": "default", "seconds": 0, "shots": []}
+    assert _rows(report, "shots") == [("ok", "shots", "0 shots, 0 s")]
+
+
+@pytest.mark.parametrize("missing", ["film", "scenes", "script"])
+def test_shots_film_missing_film_scenes_or_script_raises_file_not_found(vault, missing):
+    import shutil
+    film = _film(vault)
+    _two_panels(film)
+    if missing == "film":
+        film = vault / "films/no-such-film"
+    elif missing == "scenes":
+        shutil.rmtree(film / "scenes")
+    else:
+        (film / "book/script.json").unlink()
+    with pytest.raises(FileNotFoundError):
+        shots_film(film, post_json=_never_post)
+    assert not (film / "book/shots.json").exists()

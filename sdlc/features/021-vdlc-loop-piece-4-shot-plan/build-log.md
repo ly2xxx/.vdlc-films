@@ -11,3 +11,17 @@ Deviations:
 - Each validation error names what is wrong (count, panel, seconds or move), so the retry prompt and the `warn shots` row can say why.
 - The prompt adds a hint on choosing seconds; the required lines are as planned.
 - Extra tests: a missing shot key, a non-object reply, `None` and `4.0` seconds, more bad moves, the 8-second cap, and that the default plan passes validation.
+
+## Phase 2: Film runner, reuse, retry, and default fallback
+
+Files changed: `vdlc/shots.py`, `tests/test_shots.py`.
+
+Verify: `python -m pytest tests/test_shots.py -v`: 48 passed. `sdlc_stage.py verify --phase 2` exit 0. Full suite: 551 passed.
+
+Deviations:
+- Rows go through `Report.add` (rows are `ReportRow` objects, not tuples), with the report titled `VDLC shots: <film>` like the other stages.
+- The script is read with `vdlc.book._read_script` after the existence checks, so a malformed `script.json` is a `BookInputError`, which the CLI already turns into exit 2. A missing film, `scenes/` or `script.json` is a `FileNotFoundError` as planned.
+- The retry adds the validation reason to the prompt (as `vdlc/answers.py` does), so Ollama knows what to fix.
+- An `OSError` or `ValueError` from the second call also ends in the default plan (covered by `test_shots_film_defaults_when_retry_call_fails`).
+- `shots.json` is written with `indent=2`, like `book.json`.
+- The two `OSError`/`ValueError` tests are one parametrized test.

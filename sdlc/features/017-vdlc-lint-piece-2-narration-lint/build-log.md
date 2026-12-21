@@ -38,3 +38,16 @@ Commands and results:
 Deviations:
 - `_flagged` is a module-level helper rather than one nested in `script_film`, and the limit of 2 is the constant `MAX_REWRITES`. Behaviour is as the plan gives it.
 - The plan's first test checks the request body's `prompt`. The fake sender records the Ollama chat body, where the prompt is `body["messages"][0]["content"]`, so the test reads it there. Same check, right field.
+
+## Phase 4: Book narration warn rows and README
+
+Status: built. Files changed: `vdlc/book.py`, `README.md`, `tests/test_book.py`, `tests/test_readme.py`.
+
+`book_film` checks every script panel's narration with `planning_notes` and adds a `panel <id> narration` / `planning note: …` warn row for each flagged panel, after the overflow and layout rows and before the backend row. The PDF and manifest are still written. README's Quality control section has the **Narration planning notes** paragraph.
+
+Commands and results:
+- `sdlc_stage.py verify … --phase 4 --full`: Result PASSED, 403 passed, scope: 4 files, all inside the targets.
+
+Deviations:
+- The plan says to add `planning_notes` to "the existing `vdlc.lint` import", but `vdlc/book.py` had no such import. Added `from vdlc.lint import planning_notes`.
+- The two book tests share a small `_flagged_book(film)` helper for the setup the plan gives both of them. The first test also checks that clean p2 gets no narration row, as the plan's change notes require.

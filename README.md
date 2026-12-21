@@ -150,6 +150,8 @@ a line `Verdict: ready` or `Verdict: needs author`, then `## Changes made` and
 and reports problems as `title page layout` or `panel <id> layout` warn rows after the existing overflow
 warnings; the PDF and manifest are still written.
 
+**Narration planning notes:** narration is checked for planning notes. When the script stage finds them, it asks Ollama to rewrite up to twice; any note that survives is reported as a `warn` row in the script and book reports.
+
 ## Outputs
 
 The stages commit these files to the branch `vdlc/<film>`, and the pull request

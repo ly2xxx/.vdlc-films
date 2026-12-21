@@ -134,3 +134,11 @@ def test_quality_control_section():
 def test_quality_control_mentions_book_layout_warnings():
     section = _section("Quality control")
     assert "`panel <id> layout` warn rows" in section
+
+
+def test_quality_control_mentions_narration_planning_notes():
+    section = _section("Quality control")
+    assert "planning notes" in section
+    assert "asks Ollama to rewrite up to twice" in section
+    assert "narration is checked" in section
+

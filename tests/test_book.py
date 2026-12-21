@@ -1072,3 +1072,33 @@ def test_book_film_caption_dialogue_gap_8_reports_dialogue_border(vault, monkeyp
     assert ("warn", "panel p1 layout", "dialogue crosses the caption box border") in [
         (row.status, row.item, row.note) for row in report.rows
     ]
+
+
+def _flagged_book(film: Path) -> None:
+    _valid_book(film, panels=("p1", "p2"))
+    _write_script(film, [_scene(_panel("p1", narration="Title card: Everyone has a dream."), _panel("p2"))])
+
+
+def test_book_film_warns_about_planning_notes(vault):
+    film = _film(vault)
+    _flagged_book(film)
+    report, ok = book_film(FILM, force=True)
+    assert ok is True, report.markdown()
+    rows = [(r.status, r.item, r.note) for r in report.rows]
+    assert ("warn", "panel p1 narration", "planning note: title card") in rows
+    assert not any(item == "panel p2 narration" for _status, item, _note in rows)
+    pdf_path, json_path = _outputs(film)
+    assert pdf_path.is_file() and json_path.is_file()
+
+
+def test_book_film_narration_warnings_follow_layout_warnings(vault, monkeypatch):
+    film = _film(vault)
+    _flagged_book(film)
+    monkeypatch.setattr(vdlc.book, "_write_pdf", lambda *args: (b"%PDF-1.4\n", ["title", "p1"]))
+    report, ok = book_film(FILM, force=True)
+    assert ok is True, report.markdown()
+    rows = [(r.status, r.item, r.note) for r in report.rows]
+    narration = rows.index(("warn", "panel p1 narration", "planning note: title card"))
+    overflow = [i for i, row in enumerate(rows) if row[2] == "text runs past the bottom margin"]
+    assert overflow and narration > max(overflow)
+

@@ -7,12 +7,14 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
+from reportlab.graphics.shapes import Drawing
 from reportlab.lib.pagesizes import A5
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
+from svglib.svglib import svg2rlg
 
 from vdlc.config import load_config, resolve_backend
 from vdlc.report import Report
@@ -91,6 +93,29 @@ def _picture_target(film_path: Path, panel_id: str) -> Path:
     return film_path / "book" / "pictures" / f"{panel_id}.jpg"
 
 
+ILLUSTRATION_MAX_BYTES = 1_000_000
+
+
+def _illustration_target(film_path: Path, panel_id: str) -> Path:
+    return film_path / "book" / "illustrations" / f"{panel_id}.svg"
+
+
+def _illustration_repo_path(film_name: str, panel_id: str) -> str:
+    return f"films/{film_name}/book/illustrations/{panel_id}.svg"
+
+
+def _load_illustration(path: Path) -> Drawing | None:
+    try:
+        if path.stat().st_size > ILLUSTRATION_MAX_BYTES:
+            return None
+        drawing = svg2rlg(str(path))
+        if drawing is None or drawing.width <= 0 or drawing.height <= 0:
+            return None
+        return drawing
+    except Exception:
+        return None
+
+
 def _build_pages(script: dict[str, Any], checks: dict[str, Any], film_name: str) -> list[dict[str, Any]]:
     pages: list[dict[str, Any]] = []
     page_no = 1
@@ -105,6 +130,7 @@ def _build_pages(script: dict[str, Any], checks: dict[str, Any], film_name: str)
                 "scene": scene_id,
                 "layer": scene.get("layer"),
                 "picture": _picture_repo_path(film_name, panel_id),
+                "illustration": None,
                 "narration": panel["narration"],
                 "dialogue": panel["dialogue"],
                 "shot": panel["shot"],
@@ -298,6 +324,19 @@ def book_film(film_path: str | Path, force: bool = False, allow_failed: bool = F
             blocked = True
     if blocked and not allow_failed:
         return report, False
+    illustrated = 0
+    for page in pages:
+        panel_id = page["panel"]
+        target = _illustration_target(film, panel_id)
+        if not target.is_file():
+            continue
+        if _load_illustration(target) is None:
+            report.add("warn", f"panel {panel_id} illustration", "unreadable SVG, page drawn without it")
+            continue
+        page["illustration"] = _illustration_repo_path(film.name, panel_id)
+        illustrated += 1
+    if illustrated > 0:
+        report.add("ok", "illustrations", f"{illustrated} of {len(pages)} panels illustrated")
     manifest = {"film": film.name, "title": script["title"], "logline": script["logline"], "pages": pages}
     manifest["backend"] = _manifest_backend(script, checks)
     manifest["pdf"] = new_name

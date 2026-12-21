@@ -95,7 +95,9 @@ def test_manifest_shape_and_repo_relative_paths(vault):
     pages = manifest["pages"]
     assert len(pages) == 2
     first = pages[0]
-    assert set(first) == {"page", "panel", "scene", "layer", "picture", "narration", "dialogue", "shot", "check"}
+    assert set(first) == {"page", "panel", "scene", "layer", "picture", "illustration", "narration", "dialogue",
+                          "shot", "check"}
+    assert all(page["illustration"] is None for page in pages)
     assert first["page"] == 2 and pages[1]["page"] == 3
     assert first["scene"] == "2A" and first["layer"] == "daydream"
     assert first["picture"] == "films/001-walter-dad/book/pictures/p1.jpg"
@@ -660,3 +662,62 @@ def test_short_panel_has_no_layout_warning(vault):
     report, clean = book_film(FILM)
     assert clean is True
     assert not any(row.item.endswith("layout") for row in report.rows)
+
+
+VALID_ILLUSTRATION = (
+    "<svg xmlns='http://www.w3.org/2000/svg' width='400' height='300'>"
+    "<rect width='400' height='300' fill='#336699'/></svg>"
+)
+
+
+def _write_illustration(film: Path, panel_id: str, content: str | bytes = VALID_ILLUSTRATION) -> Path:
+    path = film / "book" / "illustrations" / f"{panel_id}.svg"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(content, bytes):
+        path.write_bytes(content)
+    else:
+        path.write_text(content, encoding="utf-8")
+    return path
+
+
+def test_requirements_lists_svglib():
+    lines = (Path(__file__).resolve().parents[1] / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    assert "svglib>=2.6.0" in lines
+
+
+def test_manifest_records_illustration_and_summary(vault):
+    film = _film(vault)
+    _valid_book(film, panels=("p1",))
+    _write_illustration(film, "p1")
+    report, _ = book_film(film)
+    assert _manifest(film)["pages"][0]["illustration"] == "films/001-walter-dad/book/illustrations/p1.svg"
+    rows = _rows(report, "illustrations")
+    assert len(rows) == 1 and rows[0].status == "ok" and rows[0].note == "1 of 1 panels illustrated"
+    assert _rows(report, "panel p1 illustration") == []
+
+
+def test_manifest_illustration_null_without_svg(vault):
+    film = _film(vault)
+    _valid_book(film, panels=("p1",))
+    report, _ = book_film(film)
+    assert _manifest(film)["pages"][0]["illustration"] is None
+    assert _rows(report, "panel p1 illustration") == []
+    assert _rows(report, "illustrations") == []
+
+
+@pytest.mark.parametrize("content", [
+    b"<svg><not-closed",
+    b"<svg xmlns='http://www.w3.org/2000/svg'><rect width='10' height='10'/></svg>",
+    b"<svg xmlns='http://www.w3.org/2000/svg' width='400' height='300'>" + b" " * 1_000_000 + b"</svg>",
+], ids=["malformed", "size-less", "over-1-mb"])
+def test_unreadable_illustration_warns_and_keeps_book(vault, content):
+    film = _film(vault)
+    _valid_book(film, panels=("p1",))
+    _write_illustration(film, "p1", content)
+    report, _ = book_film(film)
+    assert _manifest(film)["pages"][0]["illustration"] is None
+    rows = _rows(report, "panel p1 illustration")
+    assert len(rows) == 1
+    assert rows[0].status == "warn" and rows[0].note == "unreadable SVG, page drawn without it"
+    assert _rows(report, "illustrations") == []
+    assert all(path.exists() for path in _outputs(film))

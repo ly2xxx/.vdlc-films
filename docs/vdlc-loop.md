@@ -112,6 +112,14 @@ Read from the code on Dec 21, 2026 (main at 5fb22e7). Use these exactly.
   pages (2 × 3) after the title page, labelled with the card's `name`; panel
   `page` numbers shift by the Cast page count; label `cast` maps to
   `cast page layout`. README **Character kit** paragraph. 503 tests.
+- Piece 4 (PR 149, feature 021): `vdlc/shots.py` with `MOVES`,
+  `ShotsValidationError(ValueError)`, `shots_prompt`, `validate_shots`,
+  `default_shots` and `shots_film(film_path, force=False, post_json=None)`; it
+  reads the script with `vdlc.book._read_script` and writes
+  `book/shots.json` `{"film", "source", "seconds", "shots"}` (`indent=2`).
+  Rows: `ok shots "exists"`, `ok shots "<n> shots, <t> s"` (Ollama or zero
+  panels) or `warn shots "<reason>; default plan"` alone. CLI
+  `shots [--force]`. README Outputs bullet. 559 tests.
 
 ## Piece 1: Author questions file
 

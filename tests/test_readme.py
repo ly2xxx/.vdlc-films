@@ -91,7 +91,7 @@ def test_exit_codes_and_costs():
 
 def test_obsidian_vault():
     section = _section("Obsidian vault")
-    assert "Open the repository folder as a vault" in section
+    assert "Open the content repository folder as a vault" in section
     assert "`cards/`" in section and "`films/" in section
 
 

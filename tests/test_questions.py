@@ -1,0 +1,140 @@
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from vdlc.questions import GUESS, Question, collect_questions, read_questions, render_questions
+from vdlc.vault import load_film
+
+TITLE_QUESTION = 'The title is "001 walter-dad", the folder name. What is the story\'s title?'
+
+
+def _film(vault) -> Path:
+    return vault / "films/001-walter-dad"
+
+
+def _load(vault):
+    return load_film(_film(vault))
+
+
+def _write_canvas(film: Path, canvas: dict) -> None:
+    (film / "story.canvas").write_text(json.dumps(canvas, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def _canvas(film: Path) -> dict:
+    return json.loads((film / "story.canvas").read_text(encoding="utf-8"))
+
+
+def test_collect_title_question(vault):
+    questions = collect_questions(_load(vault))
+    first = questions[0]
+    assert (first.id, first.kind, first.question) == ("title", "title", TITLE_QUESTION)
+    assert (first.scene, first.file, first.line) == ("", "", "")
+
+
+def test_no_title_question_when_node_missing(vault):
+    film = _film(vault)
+    canvas = _canvas(film)
+    canvas["nodes"] = [n for n in canvas["nodes"] if n.get("id") != "title"]
+    _write_canvas(film, canvas)
+    assert not any(q.kind == "title" for q in collect_questions(load_film(film)))
+
+
+def test_no_title_question_when_slug_differs(vault):
+    film = _film(vault)
+    canvas = _canvas(film)
+    node = next(n for n in canvas["nodes"] if n.get("id") == "title")
+    rest = node["text"].split("\n", 1)[1]
+    node["text"] = "# 999 other · story board\n" + rest
+    _write_canvas(film, canvas)
+    assert not any(q.kind == "title" for q in collect_questions(load_film(film)))
+
+
+def test_collect_guess_questions_order_and_ids(vault):
+    film = _load(vault)
+    expected = []
+    for scene in film.scenes:
+        seen = set()
+        for raw in scene.body.splitlines():
+            line = raw.strip()
+            if line in seen or not GUESS.search(line):
+                continue
+            seen.add(line)
+            expected.append((scene.scene, line, scene.path.name))
+    guesses = [q for q in collect_questions(film) if q.kind == "guess"]
+    assert expected, "the fixture film has guess lines"
+    assert [(q.scene, q.line) for q in guesses] == [(s, line) for s, line, _ in expected]
+    for q, (scene_id, line, name) in zip(guesses, expected):
+        assert q.id == f"{scene_id}-{hashlib.sha1(line.encode('utf-8')).hexdigest()[:6]}"
+        assert q.file == f"scenes/{name}"
+
+
+def test_equal_guess_lines_in_one_scene_give_one_question(vault):
+    path = _film(vault) / "scenes/s4-elevator.md"
+    text = path.read_text(encoding="utf-8")
+    line = next(raw.strip() for raw in text.splitlines() if GUESS.search(raw))
+    path.write_text(text.rstrip("\n") + "\n\n" + line + "\n", encoding="utf-8")
+    film = load_film(_film(vault))
+    scene_id = next(s.scene for s in film.scenes if s.path == path)
+    matching = [q for q in collect_questions(film) if q.scene == scene_id and q.line == line]
+    assert len(matching) == 1
+
+
+def test_scene_without_guess_has_no_guess_question(vault):
+    path = _film(vault) / "scenes/s1-dinner.md"
+    kept = [raw for raw in path.read_text(encoding="utf-8").splitlines() if not GUESS.search(raw)]
+    path.write_text("\n".join(kept) + "\n", encoding="utf-8")
+    film = load_film(_film(vault))
+    scene_id = next(s.scene for s in film.scenes if s.path == path)
+    assert not any(q.kind == "guess" and q.scene == scene_id for q in collect_questions(film))
+
+
+def _sample() -> list[Question]:
+    return [
+        Question("title", "title", "", "", "", "What is the title?", "", ""),
+        Question("2A-abc123", "guess", "2A", "scenes/s2a.md", "- a [guess]", "- a [guess]", "", ""),
+        Question("note-1", "note", "3", "", "", "Who is it?", "", "open"),
+    ]
+
+
+def test_render_questions_shape():
+    text = render_questions("001-walter-dad", _sample())
+    assert text.startswith("# Questions for the author: 001-walter-dad\n")
+    assert "Answer each question by writing after `Answer:` and keep the `Status:` line." in text
+    assert text.index("## title") < text.index("## 2A-abc123") < text.index("## note-1")
+    guess_block = text[text.index("## 2A-abc123"):text.index("## note-1")]
+    positions = [guess_block.index(f"{label}:") for label in ("Scene", "File", "Line", "Question", "Answer")]
+    assert positions == sorted(positions)
+    note_block = text[text.index("## note-1"):]
+    positions = [note_block.index(f"{label}:") for label in ("Scene", "Question", "Answer", "Status")]
+    assert positions == sorted(positions)
+    title_block = text[text.index("## title"):text.index("## 2A-abc123")]
+    for label in ("Scene:", "File:", "Line:"):
+        assert label not in title_block
+    assert "Answer:" in title_block
+    assert text.endswith("\n")
+
+
+def test_read_questions_kinds(tmp_path):
+    path = tmp_path / "questions.md"
+    path.write_text(
+        "# Questions for the author: f\n\nHow.\n\n"
+        "## title\n\nQuestion: What is the title?\nAnswer: Big Day\n\n"
+        "## guess-id\n\nScene: 2A\nFile: scenes/s2a.md\nLine: - a [guess]\nQuestion: - a [guess]\nAnswer: \n\n"
+        "## note-id\n\nScene: 3\nQuestion: Who is it?\nAnswer: yes\nStatus: applied\n",
+        encoding="utf-8",
+    )
+    questions = read_questions(path)
+    assert [q.kind for q in questions] == ["title", "guess", "note"]
+    assert questions[0].answer == "Big Day"
+    assert (questions[1].scene, questions[1].file, questions[1].line, questions[1].answer) == (
+        "2A", "scenes/s2a.md", "- a [guess]", "")
+    assert (questions[2].scene, questions[2].question, questions[2].status) == ("3", "Who is it?", "applied")
+
+
+def test_render_then_read_round_trips(tmp_path):
+    questions = _sample()
+    path = tmp_path / "q.md"
+    path.write_text(render_questions("f", questions), encoding="utf-8")
+    assert read_questions(path) == questions

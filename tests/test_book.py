@@ -49,7 +49,13 @@ def _film(vault) -> Path:
 
 
 def _outputs(film: Path) -> tuple[Path, Path]:
-    return film / "book" / "book.pdf", film / "book" / "book.json"
+    try:
+        script = json.loads((film / "book/script.json").read_text(encoding="utf-8"))
+        slug = book_slug(script["title"], film.name)
+    except (OSError, ValueError, KeyError, TypeError):
+        # No readable script: no book can have been written, so name the fallback file.
+        slug = film.name
+    return film / "book" / f"{slug}.pdf", film / "book" / "book.json"
 
 
 def _manifest(film: Path) -> dict:
@@ -81,7 +87,8 @@ def test_manifest_shape_and_repo_relative_paths(vault):
     pdf, manifest_path = _outputs(film)
     assert pdf.exists() and manifest_path.exists()
     manifest = _manifest(film)
-    assert set(manifest) == {"film", "title", "logline", "pages", "backend"}
+    assert set(manifest) == {"film", "title", "logline", "pages", "backend", "pdf"}
+    assert manifest["pdf"] == "test-film.pdf"
     assert manifest["backend"] == "gemini"
     assert manifest["film"] == "001-walter-dad"
     assert manifest["title"] == "Test Film" and manifest["logline"] == "A logline."
@@ -156,16 +163,17 @@ def test_allow_failed_writes_both_outputs(vault):
 
 def test_skip_when_both_outputs_exist(vault):
     film = _film(vault)
+    _valid_book(film)
     pdf, manifest = _outputs(film)
     pdf.parent.mkdir(parents=True, exist_ok=True)
     pdf.write_bytes(b"sentinel pdf")
-    manifest.write_bytes(b"sentinel json")
-    (film / "book/script.json").unlink(missing_ok=True)
+    manifest.write_text(json.dumps({"pdf": "test-film.pdf"}), encoding="utf-8")
+    sentinel_json = manifest.read_bytes()
     report, clean = book_film(FILM)
     assert clean is True
     assert "exists" in report.markdown()
     assert pdf.read_bytes() == b"sentinel pdf"
-    assert manifest.read_bytes() == b"sentinel json"
+    assert manifest.read_bytes() == sentinel_json
 
 
 def test_rebuild_when_one_output_exists(vault):
@@ -184,12 +192,13 @@ def test_force_replaces_existing_outputs(vault):
     film = _film(vault)
     _valid_book(film)
     pdf, manifest = _outputs(film)
+    pdf.parent.mkdir(parents=True, exist_ok=True)
     pdf.write_bytes(b"sentinel pdf")
-    manifest.write_bytes(b"sentinel json")
+    manifest.write_text(json.dumps({"pdf": "test-film.pdf"}), encoding="utf-8")
     report, clean = book_film(FILM, force=True)
     assert clean is True
     assert pdf.read_bytes() != b"sentinel pdf"
-    assert manifest.read_bytes() != b"sentinel json"
+    assert _manifest(film)["pdf"] == "test-film.pdf"
     assert "exists" not in report.markdown()
 
 
@@ -452,3 +461,105 @@ def test_book_slug_cuts_to_60_without_edge_hyphens():
     assert not slug.startswith("-")
     assert not slug.endswith("-")
     assert book_slug("x" * 61, "fallback") == "x" * 60
+
+
+def _rows(report, item):
+    return [row for row in report.rows if row.item == item]
+
+
+def test_book_filename_and_manifest_pdf(vault):
+    film = _film(vault)
+    _valid_book(film)
+    _write_script(film, [_scene(_panel("p1"), _panel("p2"))], title="The Banking Job")
+    report, clean = book_film(FILM)
+    assert clean is True
+    assert (film / "book/the-banking-job.pdf").is_file()
+    assert _manifest(film)["pdf"] == "the-banking-job.pdf"
+    assert not (film / "book/book.pdf").exists()
+
+
+def test_existing_named_pdf_skips(vault):
+    film = _film(vault)
+    _valid_book(film)
+    book_film(FILM)
+    pdf = film / "book/test-film.pdf"
+    before = pdf.read_bytes()
+    report, clean = book_film(FILM)
+    assert clean is True
+    assert pdf.read_bytes() == before
+    rows = _rows(report, "exists")
+    assert len(rows) == 1
+    assert rows[0].status == "ok"
+    assert rows[0].note == "test-film.pdf and book.json already exist"
+
+
+def test_manifest_without_pdf_rebuilds(vault):
+    film = _film(vault)
+    _valid_book(film)
+    book_film(FILM)
+    manifest_path = film / "book/book.json"
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    del data["pdf"]
+    manifest_path.write_text(json.dumps(data), encoding="utf-8")
+    report, clean = book_film(FILM)
+    assert clean is True
+    assert _rows(report, "exists") == []
+    assert _manifest(film)["pdf"] == "test-film.pdf"
+
+
+@pytest.mark.parametrize("state", ["missing", "malformed", "wrong"])
+def test_missing_bad_or_wrong_manifest_rebuilds(vault, state):
+    film = _film(vault)
+    _valid_book(film)
+    book_film(FILM)
+    manifest_path = film / "book/book.json"
+    if state == "missing":
+        manifest_path.unlink()
+    elif state == "malformed":
+        manifest_path.write_text("{", encoding="utf-8")
+    else:
+        manifest_path.write_text(json.dumps({"pdf": "missing.pdf"}), encoding="utf-8")
+    report, clean = book_film(FILM)
+    assert clean is True
+    assert _rows(report, "exists") == []
+    assert _manifest(film)["pdf"] == "test-film.pdf"
+    assert (film / "book/test-film.pdf").is_file()
+
+
+def test_stale_pdfs_removed(vault):
+    film = _film(vault)
+    _valid_book(film)
+    _write_script(film, [_scene(_panel("p1"), _panel("p2"))], title="New")
+    book_dir = film / "book"
+    (book_dir / "book.pdf").write_bytes(b"legacy")
+    (book_dir / "old.pdf").write_bytes(b"old")
+    (book_dir / "book.json").write_text(json.dumps({"pdf": "old.pdf"}), encoding="utf-8")
+    report, clean = book_film(FILM)
+    assert clean is True
+    assert (book_dir / "new.pdf").is_file()
+    assert not (book_dir / "old.pdf").exists()
+    assert not (book_dir / "book.pdf").exists()
+
+
+def test_unreadable_manifest_removes_legacy_book_pdf(vault):
+    film = _film(vault)
+    _valid_book(film)
+    book_dir = film / "book"
+    (book_dir / "book.pdf").write_bytes(b"legacy")
+    (book_dir / "book.json").write_text("{not json", encoding="utf-8")
+    report, clean = book_film(FILM)
+    assert clean is True
+    assert (book_dir / "test-film.pdf").is_file()
+    assert not (book_dir / "book.pdf").exists()
+
+
+def test_manifest_pdf_outside_book_folder_is_never_deleted(vault):
+    film = _film(vault)
+    _valid_book(film)
+    outside = film / "keep.pdf"
+    outside.write_bytes(b"keep")
+    (film / "book/book.json").write_text(json.dumps({"pdf": "../keep.pdf"}), encoding="utf-8")
+    report, clean = book_film(FILM)
+    assert clean is True
+    assert outside.read_bytes() == b"keep"
+    assert (film / "book/test-film.pdf").is_file()

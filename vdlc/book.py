@@ -1,4 +1,4 @@
-"""Build book/book.pdf and book/book.json for a film."""
+"""Build book/<story-name>.pdf and book/book.json for a film."""
 
 import io
 import json
@@ -242,16 +242,36 @@ def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Pa
     return buffer.getvalue()
 
 
+def _previous_pdf_name(json_path: Path) -> str | None:
+    """The PDF file name the existing book.json names, or None when it names none."""
+    if not json_path.is_file():
+        return None
+    try:
+        previous = json.loads(json_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(previous, dict):
+        return None
+    name = previous.get("pdf")
+    # Only a plain PDF file name inside book/ counts: never a path that leaves the folder.
+    if isinstance(name, str) and name.endswith(".pdf") and Path(name).name == name and name not in (".", ".."):
+        return name
+    return None
+
+
 def book_film(film_path: str | Path, force: bool = False, allow_failed: bool = False) -> tuple[Report, bool]:
     film = Path(film_path)
     resolve_backend(load_config())
     report = Report(f"VDLC book: {film_path}")
-    pdf_path = film / "book" / "book.pdf"
-    json_path = film / "book" / "book.json"
-    if not force and pdf_path.exists() and json_path.exists():
-        report.add("ok", "exists", "book.pdf and book.json already exist")
-        return report, True
     script = _read_script(film)
+    book_dir = film / "book"
+    new_name = f"{book_slug(script['title'], film.name)}.pdf"
+    pdf_path = book_dir / new_name
+    json_path = book_dir / "book.json"
+    previous_pdf_name = _previous_pdf_name(json_path)
+    if not force and previous_pdf_name == new_name and pdf_path.is_file():
+        report.add("ok", "exists", f"{new_name} and book.json already exist")
+        return report, True
     checks = _read_checks(film)
     pages = _build_pages(script, checks, film.name)
     status = "warn" if allow_failed else "fail"
@@ -268,10 +288,16 @@ def book_film(film_path: str | Path, force: bool = False, allow_failed: bool = F
         return report, False
     manifest = {"film": film.name, "title": script["title"], "logline": script["logline"], "pages": pages}
     manifest["backend"] = _manifest_backend(script, checks)
+    manifest["pdf"] = new_name
     pdf_bytes = _write_pdf(manifest["title"], manifest["logline"], manifest, film)
     film.joinpath("book").mkdir(parents=True, exist_ok=True)
     json_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     pdf_path.write_bytes(pdf_bytes)
+    for stale_name in {"book.pdf", previous_pdf_name}:
+        if stale_name and stale_name != new_name:
+            stale_path = book_dir / stale_name
+            if stale_path.is_file():
+                stale_path.unlink()
     report.add("ok", "book", f"{len(pages)} panel pages")
     if manifest["backend"] != "gemini":
         report.add("warn", "backend", manifest["backend"])

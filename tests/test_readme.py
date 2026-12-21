@@ -148,3 +148,14 @@ def test_quality_control_mentions_author_questions():
     assert "**Author questions**" in section
     assert "films/<film>/questions.md" in section
 
+
+def test_quality_control_mentions_answering_questions():
+    section = _section("Quality control")
+    assert "**Answering questions**" in section
+    assert "questions.md" in section
+    assert "Status: applied" in section
+
+
+def test_author_questions_mentions_equal_lines_share_one_question():
+    assert "Equal lines in one scene share one question" in _section("Quality control")
+

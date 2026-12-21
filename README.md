@@ -150,7 +150,9 @@ a line `Verdict: ready` or `Verdict: needs author`, then `## Changes made` and
 and reports problems as `title page layout` or `panel <id> layout` warn rows after the existing overflow
 warnings; the PDF and manifest are still written.
 
-**Author questions**: after the book PDF is built, the workflow writes `films/<film>/questions.md` on `vdlc/<film>`: a title question while the title is still the folder name, and one question for every line of a scene file with a `[guess: …]` marker. The quality-control session may add its own questions as `note` blocks. Answer each question after `Answer:`; answers and unapplied notes are kept when the workflow runs again, and the pull request says how many questions are open.
+**Author questions**: after the book PDF is built, the workflow writes `films/<film>/questions.md` on `vdlc/<film>`: a title question while the title is still the folder name, and one question for every line of a scene file with a `[guess: …]` marker. The quality-control session may add its own questions as `note` blocks. Equal lines in one scene share one question. Answer each question after `Answer:`; answers and unapplied notes are kept when the workflow runs again, and the pull request says how many questions are open.
+
+**Answering questions**: edit `films/<film>/questions.md` on `vdlc/<film>`, write an answer after `Answer:`, and run the workflow from `script`. The script job applies the answers first: a title answer renames the story on the canvas; `yes`, `keep` or `correct` keeps a guess and removes its marker; any other answer is sent to Ollama, whose line changes are applied only when they pass fixed checks (one retry); a note's answer goes to the scene's `## Author notes`, which the script prompt follows. Each applied question is marked `Status: applied`, and when a scene or the canvas changed the script is written again. An answer that can't be applied is a `warn` row and stays open.
 
 **Narration planning notes:** narration is checked for planning notes. When the script stage finds them, it asks Ollama to rewrite up to twice; any note that survives is reported as a `warn` row in the script and book reports.
 

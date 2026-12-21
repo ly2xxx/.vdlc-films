@@ -687,3 +687,23 @@ def test_script_film_keeps_last_valid_panels_when_retry_invalid(vault):
     data = json.loads(json_path.read_text(encoding="utf-8"))
     assert data["scenes"][0]["panels"][0]["narration"] == TITLE_CARD
 
+
+def test_scene_prompt_includes_author_notes_when_section_exists(vault):
+    film = _film()
+    path = film.scenes[0].path
+    path.write_text(path.read_text(encoding="utf-8").rstrip("\n") + "\n\n## Author notes\n\nOld.\n", encoding="utf-8")
+    _set_section(path, "Author notes", "Keep the elevator silent.")
+    film = _film()
+    scene = film.scenes[0]
+    title, logline = extract_title_logline(film.canvas)
+    prompt = scene_prompt(scene, film, title, logline, [])
+    assert "Author notes (follow them):\nKeep the elevator silent." in prompt
+    assert prompt.endswith("\n" + NARRATION_SENTENCE)
+
+
+def test_scene_prompt_omits_author_notes_when_section_absent(vault):
+    film = _film()
+    title, logline = extract_title_logline(film.canvas)
+    prompt = scene_prompt(film.scenes[0], film, title, logline, [])
+    assert "Author notes (follow them):" not in prompt
+

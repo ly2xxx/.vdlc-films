@@ -307,8 +307,21 @@ jobs:
           path: .vdlc-engine
       - name: Install dependencies
         run: pip install -r .vdlc-engine/requirements.txt
+      # Answers in films/<film>/questions.md change the scenes or the canvas title; then the script is rewritten.
+      - name: Apply author answers
+        id: answers
+        shell: bash
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.vdlc-engine
+          FILM: ${{ needs.resolve.outputs.film }}
+        run: |
+          set -euo pipefail
+          python -m vdlc answers "films/${{ needs.resolve.outputs.film }}"
+          if ! git diff --quiet -- "films/$FILM/scenes" "films/$FILM/story.canvas"; then
+            echo "flag=--force" >> "$GITHUB_OUTPUT"
+          fi
       - name: Run script
-        run: python -m vdlc script "films/${{ needs.resolve.outputs.film }}" ${{ needs.resolve.outputs.force == 'true' && '--force' || '' }}
+        run: python -m vdlc script "films/${{ needs.resolve.outputs.film }}" ${{ needs.resolve.outputs.force == 'true' && '--force' || '' }} ${{ steps.answers.outputs.flag }}
         env:
           PYTHONPATH: ${{ github.workspace }}/.vdlc-engine
       - name: Commit and push

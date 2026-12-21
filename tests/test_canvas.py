@@ -8,6 +8,7 @@ from vdlc.canvas import (
     SceneRecord,
     SceneSpec,
     build_canvas,
+    canvas_film,
     ensure_cards,
     reply_title_logline,
     request_page,
@@ -392,3 +393,95 @@ def test_canvas_blocked_card_prompt_exits_1(vault, monkeypatch, capsys):
     _install_vision(monkeypatch, reply)
     assert main(["canvas", FILM]) == 1
     assert "Walter Mitty" in capsys.readouterr().out
+
+
+TITLE_NODE = {"id": "title", "type": "text", "x": 0, "y": -420, "width": 1000, "height": 300}
+
+
+def _replying(*replies):
+    queue = list(replies)
+
+    def fake(url, headers, body):
+        reply = queue.pop(0) if len(queue) > 1 else queue[0]
+        return {"message": {"content": json.dumps(reply)}}
+
+    return fake
+
+
+def _generated_canvas(vault, *replies):
+    (vault / FILM / "story.canvas").unlink(missing_ok=True)
+    report, ok = canvas_film(FILM, post_json=_replying(*replies))
+    assert ok is True
+    return json.loads((vault / FILM / "story.canvas").read_text(encoding="utf-8"))
+
+
+def _two_sources(vault):
+    film = vault / FILM
+    for old in (film / "sources").glob("*.jpg"):
+        old.unlink()
+    for name in ("page-1.jpg", "page-2.jpg"):
+        Image.new("RGB", (1000, 800), "white").save(film / "sources" / name, format="JPEG")
+
+
+def _without(reply, *keys):
+    copy = json.loads(json.dumps(reply))
+    for key in keys:
+        copy.pop(key, None)
+    return copy
+
+
+def test_canvas_film_title_node_uses_reply_values(vault):
+    _fresh_source(vault)
+    canvas = _generated_canvas(vault, TWO_SCENES)
+    assert _node(canvas, "title") == {**TITLE_NODE, "text": "# Test\n\nA test page"}
+    assert extract_title_logline(canvas) == ("Test", "A test page")
+
+
+@pytest.mark.parametrize(
+    ("removed", "expected"),
+    [
+        (("title",), ("001-walter-dad", "A test page")),
+        (("logline",), ("Test", "Commute; Longboard")),
+        (("title", "logline"), ("001-walter-dad", "Commute; Longboard")),
+    ],
+    ids=["no-title", "no-logline", "neither"],
+)
+def test_canvas_film_title_node_fallbacks(vault, removed, expected):
+    _fresh_source(vault)
+    canvas = _generated_canvas(vault, _without(TWO_SCENES, *removed))
+    assert _node(canvas, "title")["text"] == f"# {expected[0]}\n\n{expected[1]}"
+    assert extract_title_logline(canvas) == expected
+
+
+def test_canvas_film_title_node_fallback_when_scene_titles_blank(vault):
+    reply = _without(TWO_SCENES, "title", "logline")
+    reply["scenes"][0]["title"] = ""
+    reply["scenes"][1]["title"] = "   "
+    _fresh_source(vault)
+    canvas = _generated_canvas(vault, reply)
+    assert _node(canvas, "title")["text"] == "# 001-walter-dad\n\n001-walter-dad"
+    title, logline = extract_title_logline(canvas)
+    assert title and logline
+
+
+def _one_scene(reply, index):
+    copy = json.loads(json.dumps(reply))
+    copy["scenes"] = [copy["scenes"][index]]
+    return copy
+
+
+def test_canvas_film_uses_first_non_empty_title_and_logline_across_pages(vault):
+    _two_sources(vault)
+    first = _one_scene(_without(TWO_SCENES, "title", "logline"), 0)
+    second = {**_one_scene(TWO_SCENES, 1), "title": "Second", "logline": "Second logline"}
+    canvas = _generated_canvas(vault, first, second)
+    assert _node(canvas, "title")["text"] == "# Second\n\nSecond logline"
+
+
+def test_canvas_film_collects_title_and_logline_independently_across_pages(vault):
+    _two_sources(vault)
+    first = {**_one_scene(_without(TWO_SCENES, "logline"), 0), "title": "First"}
+    second = {**_one_scene(_without(TWO_SCENES, "title"), 1), "logline": "Second logline"}
+    canvas = _generated_canvas(vault, first, second)
+    assert _node(canvas, "title")["text"] == "# First\n\nSecond logline"
+

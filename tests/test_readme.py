@@ -5,8 +5,8 @@ ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 WORKFLOW = (ROOT / ".github/workflows/vdlc-github-book.yml").read_text(encoding="utf-8")
 
-HEADINGS = ["What it does", "Engine and content repositories", "One-time setup", "Run it", "Sketch draft", "Outputs",
-            "Exit codes and costs", "Obsidian vault"]
+HEADINGS = ["What it does", "Engine and content repositories", "One-time setup", "Run it", "Sketch draft",
+            "Quality control", "Outputs", "Exit codes and costs", "Obsidian vault"]
 
 
 def _section(heading: str) -> str:
@@ -44,7 +44,8 @@ def test_setup_lists_every_vdlc_variable_and_default():
         assert f"`{name}`" in section
     for name, default in [("VDLC_IMAGE_BACKEND", "auto"), ("VDLC_TEXT_MODEL", "deepseek-v4.1-flash:cloud"),
                           ("VDLC_VISION_MODEL", "qwen3-vl:235b-cloud"),
-                          ("VDLC_IMAGE_MODEL", "gemini-nano-banana-2.1"), ("VDLC_MAX_IMAGES", "40")]:
+                          ("VDLC_IMAGE_MODEL", "gemini-nano-banana-2.1"), ("VDLC_MAX_IMAGES", "40"),
+                          ("VDLC_QC_MINUTES", "60")]:
         assert re.search(rf"\| `{name}` \| `{re.escape(default)}` \|", section), name
 
 
@@ -108,3 +109,23 @@ def test_engine_holds_no_studio_content():
     assert not (ROOT / "films").exists() and not (ROOT / "cards").exists()
     assert (ROOT / "tests/fixtures/studio/films/001-walter-dad/story.canvas").exists()
     assert "tests/fixtures/studio/" in _section("Obsidian vault")
+
+
+def test_workflow_header_lists_qc_minutes():
+    header = WORKFLOW.split("\njobs:", 1)[0]
+    assert "VDLC_QC_MINUTES" in header
+
+
+def test_quality_control_section():
+    section = _section("Quality control")
+    assert "vdlc/<film>" in section
+    assert "films/<film>/book/qc.md" in section
+    assert "`VDLC_QC_MINUTES`" in section
+    assert "0" in section and "300" in section and "60" in section
+    assert "# Quality control: <film>" in section
+    assert "Verdict: ready" in section
+    assert "Verdict: needs author" in section
+    assert "## Changes made" in section
+    assert "## Findings for the author" in section
+    assert "Not quality-checked: no qc.md arrived within" in section
+    assert "Quality control skipped (VDLC_QC_MINUTES=0)." in section

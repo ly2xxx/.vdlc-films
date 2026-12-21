@@ -26,7 +26,8 @@ runs one numbered job per stage, with a ✋ review gate between stages:
   Ollama vision model scores it against the sheets, redrawing up to 2 times.
 - **5 · Book PDF**: lays the pictures, narration and dialogue out as an A5 book.
 
-The last job, **6 · ✋ Open the pull request**, opens a pull request from
+Then **6 · ⏸ Quality control** waits for a quality-control report (see below),
+and the last job, **7 · ✋ Open the pull request**, opens a pull request from
 `vdlc/<film>` into `main` and uploads the PDF as the `book-pdf` artifact. Every
 stage writes its report into the job summary; stage 4 adds picture thumbnails.
 
@@ -76,6 +77,7 @@ In the content repository's **Settings**:
 | `VDLC_VISION_MODEL` | `qwen3-vl:235b-cloud` | Ollama model that reads sketches and checks pictures |
 | `VDLC_IMAGE_MODEL` | `gemini-nano-banana-2.1` | Gemini image model |
 | `VDLC_MAX_IMAGES` | `40` | Most Gemini image calls per `pictures` run |
+| `VDLC_QC_MINUTES` | `60` | Minutes to wait for `book/qc.md` before opening the pull request; `0` skips quality control. |
 
 ## Run it
 
@@ -120,6 +122,29 @@ use Ollama. The job summaries say "Image backend: sketch draft", and the pull
 request title says "(sketch draft)". A sketch run never replaces existing
 pictures unless you pass `force`. Choosing `gemini` without the key stops the run
 at once.
+
+## Quality control
+
+After **5 · Book PDF** pushes the book, **6 · ⏸ Quality control** waits for
+`films/<film>/book/qc.md` on `vdlc/<film>` for up to `VDLC_QC_MINUTES` minutes
+before **7 · ✋ Open the pull request** opens or edits the pull request. Set
+`VDLC_QC_MINUTES` to `0`–`300`; it defaults to `60`. When the file arrives,
+the book is rebuilt with `--force`, pushed, and the report goes to the top of
+the pull-request body. The Claude session driving the run (the
+`vdlc-github-book` skill) writes the report: it checks the story and the page
+layout, fixes small text faults in `book/script.json`, may add
+`book/illustrations/<panel>.svg`, and lists anything bigger as findings.
+
+The `qc.md` format is one heading and three parts: `# Quality control: <film>`,
+a line `Verdict: ready` or `Verdict: needs author`, then `## Changes made` and
+`## Findings for the author`. The text is not validated.
+
+- `VDLC_QC_MINUTES=0` skips the wait; the pull-request body says
+  `Quality control skipped (VDLC_QC_MINUTES=0).`
+- If no `qc.md` arrives within the timeout the run still opens the pull
+  request, and the body says
+  `Not quality-checked: no qc.md arrived within N minutes.`
+- If the rebuild fails, the job fails and no pull request opens.
 
 ## Outputs
 

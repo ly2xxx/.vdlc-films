@@ -193,3 +193,21 @@ def test_local_commands_list_shots_and_animatic():
     for command in ("questions", "answers", "shots", "animatic"):
         assert f"`{command}`" in section
     assert "ffmpeg" in section
+
+
+def _paragraph(label: str) -> str:
+    match = re.search(rf"\*\*{label}\*\*(.*?)(?=\n\n|\Z)", _section("Quality control"), re.S)
+    assert match, label
+    return match.group(1)
+
+
+def test_quality_control_author_questions_are_optional_and_header_not_asked():
+    paragraph = _paragraph("Author questions")
+    for phrase in ("optional", "never block the run", "[guess: …]", "not asked"):
+        assert phrase in paragraph
+
+
+def test_quality_control_answering_questions_mentions_skip():
+    paragraph = _paragraph("Answering questions")
+    assert "`skip` closes a question without changing anything" in paragraph
+    assert "`Status: skipped`" in paragraph

@@ -35,6 +35,12 @@ on:
         required: false
         default: false
         type: boolean
+      image_backend:
+        description: "Image backend: auto (Gemini when GEMINI_API_KEY is set, else sketch draft), gemini or sketch"
+        required: false
+        default: auto
+        type: choice
+        options: [auto, gemini, sketch]
   issues:
     types: [opened, labeled]
 
@@ -64,6 +70,7 @@ jobs:
       film: ${{ steps.resolve.outputs.film }}
       start: ${{ steps.resolve.outputs.start }}
       force: ${{ steps.resolve.outputs.force }}
+      backend: ${{ steps.resolve.outputs.backend }}
     concurrency:
       group: vdlc-${{ inputs.film || github.event.issue.number }}
       cancel-in-progress: false
@@ -76,27 +83,37 @@ jobs:
         id: resolve
         shell: bash
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
           INPUT_FILM: ${{ inputs.film }}
           INPUT_START: ${{ inputs.start }}
           INPUT_FORCE: ${{ inputs.force }}
+          INPUT_IMAGE_BACKEND: ${{ inputs.image_backend }}
         run: |
           set -euo pipefail
-          if [ "${GITHUB_EVENT_NAME}" = "issues" ]; then
+          event="${EVENT_NAME:-${GITHUB_EVENT_NAME:-}}"
+          if [ "$event" = "issues" ]; then
             if ! jq -e '.issue.labels[]?.name | select(. == "vdlc")' "$GITHUB_EVENT_PATH" >/dev/null; then
               echo "Issue is not labelled vdlc" >&2
               exit 1
             fi
-            film="$(jq -r '.issue.body // ""' "$GITHUB_EVENT_PATH" | tr -d '\r' | sed -n 's/^[[:space:]]*film:[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' | head -n 1)"
+            body="$(jq -r '.issue.body // ""' "$GITHUB_EVENT_PATH" | tr -d '\r')"
+            if [ -z "$body" ]; then
+              body="$(printf '%s' "${ISSUE_BODY:-}" | tr -d '\r')"
+            fi
+            film="$(printf '%s\n' "$body" | sed -n 's/^[[:space:]]*film:[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' | head -n 1)"
             if [ -z "$film" ]; then
               echo "Issue body has no readable film: <folder> line" >&2
               exit 1
             fi
             start="auto"
             force="false"
+            image_backend="$(printf '%s\n' "$body" | sed -n 's/^[[:space:]]*image_backend:[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' | head -n 1)"
           else
-            film="$INPUT_FILM"
-            start="$INPUT_START"
-            force="$INPUT_FORCE"
+            film="${INPUT_FILM:-}"
+            start="${INPUT_START:-}"
+            force="${INPUT_FORCE:-}"
+            image_backend="${INPUT_IMAGE_BACKEND:-}"
           fi
           if [ -z "$film" ]; then
             echo "film is required" >&2
@@ -113,10 +130,32 @@ jobs:
             echo "films/$film does not exist on main" >&2
             exit 1
           fi
+          image_backend="${image_backend:-auto}"
+          case "$image_backend" in
+            auto)
+              if [ -n "${GEMINI_API_KEY:-}" ]; then backend="gemini"; else backend="sketch"; fi ;;
+            gemini)
+              if [ -z "${GEMINI_API_KEY:-}" ]; then
+                echo "image_backend gemini needs the GEMINI_API_KEY secret" >&2
+                exit 1
+              fi
+              backend="gemini" ;;
+            sketch)
+              backend="sketch" ;;
+            *)
+              echo "Invalid image_backend: $image_backend. Expected auto, gemini or sketch." >&2
+              exit 1 ;;
+          esac
           printf 'film=%s\n' "$film" >> "$GITHUB_OUTPUT"
           printf 'start=%s\n' "${start:-auto}" >> "$GITHUB_OUTPUT"
           printf 'force=%s\n' "${force:-false}" >> "$GITHUB_OUTPUT"
+          printf 'backend=%s\n' "$backend" >> "$GITHUB_OUTPUT"
           echo "### VDLC Picture Book: \`films/$film\` from \`${start:-auto}\` on \`vdlc/$film\`" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$backend" = "sketch" ]; then
+            echo "Image backend: sketch draft (no GEMINI_API_KEY)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Image backend: Gemini" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Check out or create the film branch
         shell: bash
         env:

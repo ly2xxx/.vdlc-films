@@ -1166,3 +1166,114 @@ def test_cast_report_zero_selected_cards(vault, monkeypatch):
     report, _ = book_film(FILM, force=True)
     assert _rows(report, "cast")[0].note == "0 of 0 cards have a kit"
 
+
+
+BAD_KIT = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><foo/></svg>'
+
+
+def test_cast_page_after_title_page(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film)
+    _write_kit(vault, "dad-v2")
+    _select(monkeypatch, ["dad-v2"])
+    report, ok = book_film(FILM, force=True)
+    assert ok is True
+    pdf = _pdf(film)
+    assert len(PAGE_RE.findall(pdf)) == 4
+    assert b"(Cast)" in pdf
+    # The label is the card's front-matter name.
+    assert b"(Dad)" in pdf
+    assert pdf.index(b"(Cast)") < pdf.index(b"(Narration.)")
+    assert not [row for row in report.rows if row.item == "cast page layout"]
+
+
+def test_cast_page_absent_without_kits(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film)
+    _select(monkeypatch, ["dad-v2"])
+    book_film(FILM, force=True)
+    pdf = _pdf(film)
+    assert len(PAGE_RE.findall(pdf)) == 3
+    assert b"(Cast)" not in pdf
+
+
+def test_cast_page_filters_bad_kits(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film)
+    _write_kit(vault, "dad-v2")
+    _write_kit(vault, "bag-chevron", BAD_KIT)
+    _select(monkeypatch, ["dad-v2"], ["bag-chevron"])
+    report, _ = book_film(FILM, force=True)
+    pdf = _pdf(film)
+    assert len(PAGE_RE.findall(pdf)) == 4
+    assert b"(Dad)" in pdf
+    # A card with no name is labelled by its id, so the bad kit's card would show as bag-chevron.
+    assert b"(bag-chevron)" not in pdf
+    assert [row.note for row in _rows(report, "card bag-chevron kit")] == ["element foo not allowed"]
+
+
+def test_cast_page_label_falls_back_to_card_id(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film)
+    _write_kit(vault, "bag-chevron")
+    _select(monkeypatch, [], ["bag-chevron"])
+    book_film(FILM, force=True)
+    assert b"(bag-chevron)" in _pdf(film)
+
+
+def test_cast_pages_shift_panel_page_numbers(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film)
+    _select(monkeypatch, ["dad-v2"])
+    book_film(FILM, force=True)
+    before = {page["panel"]: page["page"] for page in _manifest(film)["pages"]}
+    _write_kit(vault, "dad-v2")
+    book_film(FILM, force=True)
+    after = {page["panel"]: page["page"] for page in _manifest(film)["pages"]}
+    assert before == {"p1": 2, "p2": 3}
+    assert after == {panel: number + 1 for panel, number in before.items()}
+
+
+def test_cast_page_holds_six_kits(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film)
+    ids = [f"extra-{n}" for n in range(7)]
+    for card_id in ids:
+        _write_kit(vault, card_id)
+    _select(monkeypatch, ids)
+    report, _ = book_film(FILM, force=True)
+    pdf = _pdf(film)
+    # Title, two Cast pages (six kits, then one), then the two panels.
+    assert len(PAGE_RE.findall(pdf)) == 5
+    assert pdf.count(b"(Cast)") == 2
+    assert [page["page"] for page in _manifest(film)["pages"]] == [4, 5]
+    assert not [row for row in report.rows if row.item == "cast page layout"]
+
+
+def test_cast_page_layout_problem_uses_cast_item(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film)
+    _write_kit(vault, "dad-v2")
+    _select(monkeypatch, ["dad-v2"])
+    seen = []
+
+    def fake_layout(boxes):
+        seen.append([(box.kind, box.label) for box in boxes])
+        return ["words overlap"] if any(box.label == "cast heading" for box in boxes) else []
+
+    monkeypatch.setattr(vdlc.book, "layout_problems", fake_layout)
+    report, _ = book_film(FILM, force=True)
+    assert [(row.status, row.note) for row in _rows(report, "cast page layout")] == [("warn", "words overlap")]
+    assert not _rows(report, "panel cast layout")
+    cast_boxes = seen[1]
+    assert ("picture", "kit") in cast_boxes
+    assert ("text", "cast name") in cast_boxes
+
+
+def test_cast_page_overflow_uses_cast_item(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film)
+    monkeypatch.setattr(vdlc.book, "_write_pdf", lambda *args: (b"%PDF-1.4\n", ["cast"]))
+    report, _ = book_film(FILM, force=True)
+    assert [row.note for row in _rows(report, "cast page layout")] == ["text runs past the bottom margin"]
+    assert not _rows(report, "panel cast layout")

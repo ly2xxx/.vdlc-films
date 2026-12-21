@@ -19,6 +19,7 @@ from svglib.svglib import svg2rlg
 
 from vdlc.config import load_config, resolve_backend
 from vdlc.layout import Box, layout_problems, text_line_box
+from vdlc.lint import planning_notes
 from vdlc.report import Report
 from vdlc.script import has_han
 
@@ -415,6 +416,15 @@ def book_film(film_path: str | Path, force: bool = False, allow_failed: bool = F
         report.add("warn", item, "text runs past the bottom margin")
     for label, text in problems:
         report.add("warn", "title page layout" if label == "title" else f"panel {label} layout", text)
+    for scene in script.get("scenes", []):
+        for panel in scene.get("panels", []):
+            narration = panel.get("narration", "")
+            if not isinstance(narration, str):
+                continue
+            notes = planning_notes(narration)
+            panel_id = panel.get("id")
+            if notes and panel_id:
+                report.add("warn", f"panel {panel_id} narration", "planning note: " + ", ".join(notes))
     if manifest["backend"] != "gemini":
         report.add("warn", "backend", manifest["backend"])
     return report, True

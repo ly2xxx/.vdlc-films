@@ -1,6 +1,12 @@
-"""Prompt lint against cards/rules/ip-blocklist.md."""
+"""Prompt lint against cards/rules/ip-blocklist.md, and the planning-note check for narration."""
 
+import re
 from pathlib import Path
+
+# Words and phrases from the scene files' planning notes that never belong in narration.
+PLANNING_PHRASES = ("notebook", "sketch", "labelled", "labeled", "title card", "guess", "card id", "ad slot",
+                    "product placement", "storyboard", "left open", "stays hidden", "can be swapped",
+                    "to be decided")
 
 
 class BlockedTerm(Exception):
@@ -31,3 +37,14 @@ def lint_prompt(text: str, terms: list[str]) -> None:
         if term and term.lower() in lowered:
             raise BlockedTerm(term)
     return None
+
+
+def planning_notes(narration: str) -> list[str]:
+    """The planning phrases a narration line contains, in PLANNING_PHRASES order, then quotation marks."""
+    notes = [
+        phrase for phrase in PLANNING_PHRASES
+        if re.search(rf"\b{re.escape(phrase)}\b", narration, re.IGNORECASE)
+    ]
+    if any(mark in narration for mark in ('"', "“", "”", "「", "」")):
+        notes.append("quotation marks")
+    return notes

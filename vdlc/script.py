@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from vdlc.config import load_config
-from vdlc.lint import BlockedTerm, blocklist, lint_prompt
+from vdlc.lint import BlockedTerm, blocklist, lint_prompt, planning_notes
 from vdlc.ollama import chat, post_json
 from vdlc.report import Report
 from vdlc.vault import Card, Film, Scene, load_film
@@ -102,6 +102,23 @@ def validate_scene_links(scene: Scene, film: Film) -> None:
     scene_cards(scene, film)
 
 
+def story_action(action: str) -> str:
+    """The scene's Action without [guess: …] markers or the "Card ids for this scene" line."""
+    cleaned = re.sub(r" ?\[guess:[^\]]*\]", "", action)
+    lines = []
+    for line in cleaned.splitlines(keepends=True):
+        if re.match(r"^\s*(?:-|\*|1\.)\s*Card ids for this scene\b", line):
+            continue
+        lines.append(line)
+    return "".join(lines)
+
+
+NARRATION_RULE = (
+    "Narration tells only the story: never mention the notebook, the sketch, labels, guesses or open "
+    "questions, and never use quotation marks."
+)
+
+
 def scene_prompt(scene: Scene, film: Film, title: str, logline: str, previous_panels: list[dict]) -> str:
     cards = scene_cards(scene, film)
     card_text = "\n\n".join(f"{card.type} card {card.id} prompt text:\n{card.prompt_text}" for card in cards)
@@ -110,7 +127,7 @@ def scene_prompt(scene: Scene, film: Film, title: str, logline: str, previous_pa
         f"You are writing one scene of a picture book for the short film \"{title}\".",
         f"Logline: {logline}",
         f"Scene {scene.scene}: {scene.title} (layer: {scene.layer})",
-        f"Action:\n{scene.action}",
+        f"Action:\n{story_action(scene.action)}",
         f"Dialogue:\n{scene.dialogue}",
         f"Cards linked to this scene:\n{card_text}",
         "Previous scene's panels:\n" + json.dumps(previous_panels, ensure_ascii=False, indent=2),
@@ -126,7 +143,7 @@ def scene_prompt(scene: Scene, film: Film, title: str, logline: str, previous_pa
         "characters lists character card ids in the panel; props lists {id, form} for prop card ids in the panel. "
         + SHOT_RULE,
     ]
-    return "\n\n".join(parts)
+    return "\n\n".join(parts) + "\n" + NARRATION_RULE
 
 
 def validate_static_prompts(film: Film, terms: list[str]) -> None:
@@ -214,6 +231,14 @@ def _render_markdown(title: str, logline: str, scenes: list[dict]) -> str:
     return "".join(out)
 
 
+MAX_REWRITES = 2
+
+
+def _flagged(panels: list[dict]) -> list[tuple[dict, list[str]]]:
+    """Each panel whose narration has planning notes, with the notes."""
+    return [(panel, notes) for panel in panels if (notes := planning_notes(panel.get("narration") or ""))]
+
+
 def script_film(
     film_path: str | Path,
     force: bool = False,
@@ -240,6 +265,22 @@ def script_film(
             lint_prompt(prompt, terms)
             reply = chat(prompt, cfg.text_model, as_json=True, post_json=sender)
             panels = validate_panels(scene, reply, film, terms)
+            flagged = _flagged(panels)
+            attempts = 0
+            while flagged and attempts < MAX_REWRITES:
+                detail = "; ".join(f"{panel['id']}: {', '.join(notes)}" for panel, notes in flagged)
+                retry_prompt = prompt + "\nRewrite the narration; these panels contain planning notes: " + detail
+                reply = chat(retry_prompt, cfg.text_model, as_json=True, post_json=sender)
+                attempts += 1
+                try:
+                    retried = validate_panels(scene, reply, film, terms)
+                except ScriptValidationError:
+                    # An invalid rewrite ends the retries; the last valid panels stay.
+                    break
+                panels = retried
+                flagged = _flagged(panels)
+            for panel, notes in flagged:
+                report.add("warn", f"panel {panel['id']} narration", "planning note: " + ", ".join(notes))
             total += len(panels)
             if total > MAX_PANELS:
                 raise ScriptValidationError(f"film has {total} panels; maximum 20")

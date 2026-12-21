@@ -12,6 +12,7 @@ from vdlc.script import (
     extract_title_logline,
     scene_prompt,
     script_film,
+    story_action,
     validate_panels,
     validate_static_prompts,
 )
@@ -361,7 +362,8 @@ def test_script_film_writes_valid_outputs_from_fake_replies(vault):
     assert [d["line"] for p in data["scenes"][0]["panels"] for d in p["dialogue"]] == ["你好", "再见"]
     assert "你好" in text
     first_prompt = calls[0][2]["messages"][0]["content"]
-    assert film.scenes[0].action in first_prompt
+    # The prompt carries the Action without its [guess: …] markers (story_action).
+    assert story_action(film.scenes[0].action) in first_prompt
     assert "Dialogue" in first_prompt
     assert logline in first_prompt
     assert film.cards["dad-v2"].prompt_text in first_prompt
@@ -575,3 +577,113 @@ def test_main_script_validation_failure_exits_one(vault, monkeypatch, capsys):
     assert main(["script", str(vault / FILM)]) == 1
     assert not any(p.exists() for p in _outputs(vault))
     assert "| fail | script |" in capsys.readouterr().out
+
+
+NARRATION_SENTENCE = (
+    "Narration tells only the story: never mention the notebook, the sketch, labels, guesses or open "
+    "questions, and never use quotation marks."
+)
+
+
+def test_story_action_removes_guess_marker_in_place():
+    assert story_action("a [guess: near-miss] b") == "a b"
+
+
+def test_story_action_removes_guess_marker_at_start():
+    assert story_action("[guess: x] text") == " text"
+
+
+@pytest.mark.parametrize("line", [
+    "- Card ids for this scene: p1",
+    "* Card ids for this scene",
+    "  1. Card ids for this scene: p1",
+])
+def test_story_action_removes_card_ids_lines(line):
+    assert story_action(f"first\n{line}\nlast") == "first\nlast"
+
+
+@pytest.mark.parametrize("action", ["", "plain action\nsecond line", "- not a card id line"])
+def test_story_action_leaves_clean_action_unchanged(action):
+    assert story_action(action) == action
+
+
+def test_scene_prompt_uses_story_action_for_s3_atrium(vault):
+    film = _film()
+    atrium = next(s for s in film.scenes if s.scene == "3")
+    assert "[guess:" in atrium.action
+    scene = _scene(film, action=atrium.action)
+    prompt = scene_prompt(scene, film, "Title", "Logline.", [])
+    assert story_action(scene.action) in prompt
+    assert "[guess:" not in prompt
+    assert NARRATION_SENTENCE in prompt
+
+
+def test_scene_prompt_omits_card_ids_line(vault):
+    film = _film()
+    scene = _scene(film, action="First\n- Card ids for this scene: p1\nLast")
+    prompt = scene_prompt(scene, film, "Title", "Logline.", [])
+    assert "Card ids for this scene" not in prompt
+    assert "First" in prompt
+    assert "Last" in prompt
+
+
+TITLE_CARD = "Title card: Everyone has a dream."
+
+
+def _flagged_reply(scene):
+    reply = _reply_for(scene)
+    reply["panels"][0]["narration"] = TITLE_CARD
+    return reply
+
+
+def _narration_rows(report):
+    return [(row.status, row.item, row.note) for row in report.rows if row.item.endswith(" narration")]
+
+
+def test_script_film_retries_flagged_narration_once(vault):
+    film = load_film(FILM)
+    scene = film.scenes[0]
+    panel_id = f"{scene.scene}-p1"
+    replies = [_flagged_reply(scene), _reply_for(scene)] + [_reply_for(s) for s in film.scenes[1:]]
+    calls = []
+    report, ok = script_film(FILM, force=True, post_json=_fake_post(replies, calls))
+    assert ok is True, report.markdown()
+    json_path, md_path = _outputs(vault)
+    assert json_path.is_file() and md_path.is_file()
+    assert len(calls) == len(film.scenes) + 1
+    assert _narration_rows(report) == []
+    prompts = [body["messages"][0]["content"] for _url, _headers, body in calls]
+    expected = f"Rewrite the narration; these panels contain planning notes: {panel_id}: title card"
+    assert any(expected in prompt for prompt in prompts)
+
+
+def test_script_film_stops_after_two_flagged_retries(vault):
+    film = load_film(FILM)
+    scene = film.scenes[0]
+    panel_id = f"{scene.scene}-p1"
+    replies = [_flagged_reply(scene) for _ in range(3)] + [_reply_for(s) for s in film.scenes[1:]]
+    calls = []
+    report, ok = script_film(FILM, force=True, post_json=_fake_post(replies, calls))
+    assert ok is True, report.markdown()
+    assert len(calls) == len(film.scenes) + 2
+    assert _narration_rows(report) == [("warn", f"panel {panel_id} narration", "planning note: title card")]
+    json_path, md_path = _outputs(vault)
+    assert json_path.is_file() and md_path.is_file()
+
+
+def test_script_film_keeps_last_valid_panels_when_retry_invalid(vault):
+    film = load_film(FILM)
+    scene = film.scenes[0]
+    panel_id = f"{scene.scene}-p1"
+    invalid = _reply_for(scene)
+    invalid["panels"][0]["id"] = "not-a-panel"
+    replies = [_flagged_reply(scene), invalid] + [_reply_for(s) for s in film.scenes[1:]]
+    calls = []
+    report, ok = script_film(FILM, force=True, post_json=_fake_post(replies, calls))
+    assert ok is True, report.markdown()
+    assert len(calls) == len(film.scenes) + 1
+    assert ("warn", f"panel {panel_id} narration", "planning note: title card") in _narration_rows(report)
+    json_path, _md_path = _outputs(vault)
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+    assert data["scenes"][0]["panels"][0]["narration"] == TITLE_CARD
+

@@ -154,6 +154,8 @@ warnings; the PDF and manifest are still written.
 
 **Answering questions**: edit `films/<film>/questions.md` on `vdlc/<film>`, write an answer after `Answer:`, and run the workflow from `script`. The script job applies the answers first: a title answer renames the story on the canvas; `yes`, `keep` or `correct` keeps a guess and removes its marker; any other answer is sent to Ollama, whose line changes are applied only when they pass fixed checks (one retry); a note's answer goes to the scene's `## Author notes`, which the script prompt follows. Each applied question is marked `Status: applied`, and when a scene or the canvas changed the script is written again. An answer that can't be applied is a `warn` row and stays open.
 
+**Character kit**: each character or prop the script uses can have one shared drawing at `cards/kit/<card-id>.svg`, drawn once per film by the quality-control session and reused in every illustration. The SVG may use only `svg`, `g`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon` and `path`, with no links or entities, and must be at most 200 KB. The book stage lists the cast in `book.json` and reports how many cards have a kit; each problem-free kit is drawn on a Cast page after the title page, six to a page, labelled with the card's name, and the panel page numbers move down to make room. A kit with a problem is a `warn` row and is left off the Cast page.
+
 **Narration planning notes:** narration is checked for planning notes. When the script stage finds them, it asks Ollama to rewrite up to twice; any note that survives is reported as a `warn` row in the script and book reports.
 
 ## Outputs

@@ -40,3 +40,11 @@ Deviations:
 - Names come from the front matter of `cards/**/*.md` (`_card_names`), not from `load_film`: tests call `_write_pdf` on films that `load_film` cannot load. A card with no name is labelled by its id.
 - The kit is loaded with the existing `_load_illustration` (svg2rlg with errors caught) rather than a bare `svg2rlg`; the heading goes through `draw_checked` so it gets a layout box. The overflow and problem rows share one `_layout_item` helper.
 - Extra tests: the id fallback label, and seven kits making two Cast pages.
+
+## Phase 4: README Character kit paragraph
+
+Files changed: `README.md`, `tests/test_readme.py`.
+
+Verify: `python -m pytest tests/test_readme.py -v -k character_kit`: 1 passed. `sdlc_stage.py verify --phase 4 --full` exit 0. Full suite: 503 passed.
+
+Deviations: the paragraph also lists the allowed SVG elements, the 200 KB limit, six kits to a page and the page-number shift, so a reader can draw a kit that passes. No other change.

@@ -28,3 +28,13 @@ Commands: `python -m pytest tests/test_workflow.py -v` → 38 passed (phase chec
 
 Deviations: the existing `test_final_job_opens_pr_and_uploads_artifact` asserted the literal `--title "VDLC Picture Book: $FILM"`, which this phase replaces with `--title "$PR_TITLE"` as the plan requires; that test now asserts `PR_TITLE="VDLC Picture Book: $FILM"` and `--title "$PR_TITLE"` instead (same title, now set through the variable). The job env block sits before `concurrency`.
 
+## Phase 4: Rewrite README
+
+Status: passed. Files: `README.md`, `tests/test_readme.py`.
+
+README rewritten with the seven `##` sections in order: stages by job name, one-time setup (secrets, `vdlc-review`, the Actions PR setting, the `vdlc` label, a table of every `VDLC_*` variable and default), the run inputs, issue lines and local commands, the sketch draft, committed outputs and git exclusions, exit codes and costs, and the vault. The wrong "no full-size images" sentence is gone.
+
+Commands: `python -m pytest tests/test_readme.py -v` → 10 passed; `verify --full` → whole suite 256 passed, Verify blocks of phases 1–4 passed (exit 0).
+
+Deviations: none from the plan. The tests read README sections by heading, and also check the stage names against the workflow and the exclusions against `.gitignore`.
+

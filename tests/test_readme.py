@@ -1,0 +1,95 @@
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+README = (ROOT / "README.md").read_text(encoding="utf-8")
+WORKFLOW = (ROOT / ".github/workflows/vdlc-github-book.yml").read_text(encoding="utf-8")
+
+HEADINGS = ["What it does", "One-time setup", "Run it", "Sketch draft", "Outputs",
+            "Exit codes and costs", "Obsidian vault"]
+
+
+def _section(heading: str) -> str:
+    match = re.search(rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", README, re.M | re.S)
+    assert match, heading
+    return match.group(1)
+
+
+def test_h2_headings_in_order():
+    assert re.findall(r"^## (.+)$", README, re.M) == HEADINGS
+
+
+def test_stage_display_names():
+    section = _section("What it does")
+    for name in ["1 · Canvas from the sketch", "2 · Ollama writes the script", "3 · Reference sheets",
+                 "4 · Scene pictures + consistency check", "5 · Book PDF"]:
+        assert name in section
+        assert f"name: {name}" in WORKFLOW
+
+
+def test_setup_mentions_secrets_environment_setting_and_label():
+    section = _section("One-time setup")
+    assert "`OLLAMA_API_KEY`: required" in section
+    assert "`GEMINI_API_KEY`: optional" in section
+    assert "`vdlc-review`" in section and "Required reviewers" in section
+    assert "Allow GitHub Actions to create and approve" in section
+    assert "**Label** `vdlc`" in section
+
+
+def test_setup_lists_every_vdlc_variable_and_default():
+    section = _section("One-time setup")
+    names = set(re.findall(r"\bVDLC_[A-Z_]+\b", WORKFLOW))
+    assert names
+    for name in names:
+        assert f"`{name}`" in section
+    for name, default in [("VDLC_IMAGE_BACKEND", "auto"), ("VDLC_TEXT_MODEL", "deepseek-v4.1-flash:cloud"),
+                          ("VDLC_VISION_MODEL", "qwen3-vl:235b-cloud"),
+                          ("VDLC_IMAGE_MODEL", "gemini-nano-banana-2.1"), ("VDLC_MAX_IMAGES", "40")]:
+        assert re.search(rf"\| `{name}` \| `{re.escape(default)}` \|", section), name
+
+
+def test_run_it_documents_inputs_issue_and_local_command():
+    section = _section("Run it")
+    assert "`film` (required string)" in section
+    assert "`start` (choice `auto`, `canvas`, `script`, `refs`, `pictures`, `book`" in section
+    assert "`force` (boolean, default `false`)" in section
+    assert "`image_backend` (choice `auto`, `gemini`, `sketch`; default `auto`)" in section
+    assert "labelled `vdlc`" in section and "film: 001-walter-dad" in section
+    assert "image_backend: sketch" in section
+    assert "python -m vdlc <command> films/<film>" in section
+
+
+def test_sketch_draft_explains_no_key_behavior():
+    section = _section("Sketch draft")
+    assert "Without `GEMINI_API_KEY`, the `auto` backend becomes a **sketch draft**" in section
+    assert "no Gemini or Ollama calls" in section
+    assert "`VDLC_MAX_IMAGES`" in section
+    assert "Image backend: sketch draft" in section and "(sketch draft)" in section
+
+
+def test_outputs_lists_committed_and_excluded():
+    section = _section("Outputs")
+    for path in ["films/<film>/book/script.json", "films/<film>/book/checks.json",
+                 "films/<film>/book/pictures/<panel>.jpg", "films/<film>/book/book.json",
+                 "films/<film>/book/book.pdf", "cards/refs/*.jpg"]:
+        assert f"`{path}`" in section
+    for pattern in ["*.png", "*.mp4", "*.mov", "*.wav"]:
+        assert f"`{pattern}`" in section
+        assert pattern in (ROOT / ".gitignore").read_text(encoding="utf-8")
+
+
+def test_wrong_no_full_size_sentence_absent():
+    assert "No video, audio or full-size images go in git" not in README
+
+
+def test_exit_codes_and_costs():
+    section = _section("Exit codes and costs")
+    for code in ["`0`", "`1`", "`2`"]:
+        assert code in section
+    assert "`VDLC_MAX_IMAGES`" in section and "Gemini image generations" in section
+
+
+def test_obsidian_vault():
+    section = _section("Obsidian vault")
+    assert "Open the repository folder as a vault" in section
+    assert "`cards/`" in section and "`films/" in section

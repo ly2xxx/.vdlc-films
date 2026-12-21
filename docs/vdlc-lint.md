@@ -89,7 +89,8 @@ Read from the code on Dec 21, 2026 (main at 4c50211). Use these exactly.
   `"Scene {scene} panel {i}."`), `load_film(FILM)` and
   `script_film(FILM, force=True, post_json=…)`.
 - `tests/test_book.py::test_book_film_adds_layout_warnings` pins the exact
-  layout rows for its long-text input; the new check must add none there.
+  layout rows, and replaces `_write_pdf` with `lambda *args: (b"%PDF-1.4\n", ["title", "p1"])`:
+  it accepts positional arguments only and fills nothing in.
 
 ## Done
 
@@ -121,9 +122,12 @@ illustration or the caption box's border.
     sketch, illustration and caption-box rectangles are recorded from the same
     numbers used to draw them.
   - Name the gap: `CAPTION_DIALOGUE_GAP = 18`, used in `y = y - box_h - CAPTION_DIALOGUE_GAP`.
-  - `_write_pdf` gains keyword `problems: list | None = None`; after each
-    page it appends `(page_label, text)` for each `layout_problems` result.
-  - `book_film` passes a list and, after the overflow rows, adds
+  - `_write_pdf` gains a fifth parameter `problems: list | None = None`;
+    after each page it appends `(page_label, text)` for each
+    `layout_problems` result.
+  - `book_film` passes a new list as the fifth positional argument (never by
+    keyword, so the Facts test's lambda still works) and, after the overflow
+    rows, adds
     `report.add("warn", item, text)` with the same item names
     (`"title page layout"`, `f"panel {label} layout"`).
 - Tests:
@@ -167,8 +171,8 @@ and both stages report any that get through.
   - `tests/test_lint.py`: each phrase, whole words only (`"sketchy"` passes),
     case, quotation marks, and a clean line.
   - `tests/test_script.py`: `story_action` on the s3-atrium Action; the prompt
-    sentence; a flagged reply then a clean retry (2 calls, no warn row);
-    three flagged replies (3 calls, one warn row); an invalid retry (the
+    sentence; a flagged reply then a clean retry (2 calls for that scene, no warn
+    row); three flagged replies (3 calls for that scene, one warn row); an invalid retry (the
     first panels kept, warn row).
   - `tests/test_book.py`: a `"Title card: Everyone has a dream."` narration
     gives `("warn", "panel p1 narration", "planning note: title card")`.

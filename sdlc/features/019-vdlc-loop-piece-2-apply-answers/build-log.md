@@ -58,4 +58,4 @@ Deviations:
 
 Ollama's review of PR 133 found that a note's `File:` could name any existing file under the film folder, so `File: story.canvas` or `File: questions.md` would get Markdown appended. `_note_path` now accepts only a `.md` file directly in the film's `scenes/` folder; anything else is `answer not applied: scene file not found`. Tests: the missing-file test also covers `story.canvas`, `questions.md` and `README.md`, and a new test checks the canvas is untouched.
 
-- `python -m pytest -q`: 472 passed.
+- `python -m pytest -q`: 469 passed.

@@ -386,8 +386,15 @@ def canvas_film(
     if not sources:
         raise CanvasInputError(f"no sources/*.jpg in {film.path / 'sources'}")
     pages = []
+    collected_title = ""
+    collected_logline = ""
     for source in sources:
         reply = request_page(source, vision_prompt(), post_json=post_json_fn)
+        page_title, page_logline = reply_title_logline(reply)
+        if not collected_title:
+            collected_title = page_title
+        if not collected_logline:
+            collected_logline = page_logline
         scenes, characters, props = parse_reply(reply)
         if not scenes:
             raise CanvasInputError("vision reply has no scenes")
@@ -418,7 +425,13 @@ def canvas_film(
                                        character_id=character_id, prop_id=prop_id))
             report.add("ok", f"scene {spec.scene}", f"{scene_path.name}{' + sketch' if has_crop else ''}")
             order += 1
-    canvas = build_canvas(film, records, card_paths)
+    canvas = build_canvas(
+        film,
+        records,
+        card_paths,
+        title=collected_title,
+        logline=collected_logline,
+    )
     name = "story.generated.canvas" if force and (film.path / "story.canvas").exists() else "story.canvas"
     target = film.path / name
     target.write_text(json.dumps(canvas, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

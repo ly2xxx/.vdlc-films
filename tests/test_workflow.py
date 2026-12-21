@@ -687,3 +687,44 @@ def test_pull_request_question_count_adds_paragraph(tmp_path):
 def test_pull_request_question_count_silent_without_open_questions(tmp_path, text):
     assert _run_question_count(tmp_path, text) == "Body."
 
+
+def test_script_job_applies_answers_before_run_script():
+    job = _job("script")
+    answers = step_by_id(job, "answers")
+    run_script = next(s for s in job["steps"] if s.get("name") == "Run script")
+    assert job["steps"].index(answers) < job["steps"].index(run_script)
+    assert 'python -m vdlc answers "films/${{ needs.resolve.outputs.film }}"' in answers["run"]
+    assert 'git diff --quiet -- "films/$FILM/scenes" "films/$FILM/story.canvas"' in answers["run"]
+    assert 'echo "flag=--force" >> "$GITHUB_OUTPUT"' in answers["run"]
+    assert answers["env"]["PYTHONPATH"] == "${{ github.workspace }}/.vdlc-engine"
+    assert answers["env"]["FILM"] == FILM_EXPR
+    run = run_script["run"]
+    assert run.index(FORCE_EXPR) < run.index("${{ steps.answers.outputs.flag }}")
+
+
+def _run_answers_flag(tmp_path, change):
+    """Run the answers step in a scratch git repo with a fake vdlc that edits (or not) a scene."""
+    script = step_by_id(_job("script"), "answers")["run"]
+    film = tmp_path / "films/f"
+    (film / "scenes").mkdir(parents=True)
+    (film / "scenes/s1.md").write_text("Line.\n", encoding="utf-8")
+    (film / "story.canvas").write_text("{}\n", encoding="utf-8")
+    for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
+        subprocess.run(["git", *args], cwd=tmp_path, check=True)
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    edit = 'echo "Answered." >> films/f/scenes/s1.md' if change else "true"
+    (fake / "python").write_text(f"#!/bin/sh\n{edit}\n", encoding="utf-8")
+    (fake / "python").chmod(0o755)
+    output = tmp_path / "output"
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}", "FILM": "f", "GITHUB_OUTPUT": str(output)}
+    script = script.replace("${{ needs.resolve.outputs.film }}", "f")
+    result = subprocess.run(["bash", "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stderr
+    return output.read_text() if output.exists() else ""
+
+
+def test_answers_step_flags_force_only_when_scenes_change(tmp_path):
+    assert _run_answers_flag(tmp_path / "a", change=True) == "flag=--force\n"
+    assert _run_answers_flag(tmp_path / "b", change=False) == ""
+

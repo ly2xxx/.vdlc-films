@@ -39,3 +39,17 @@ Commands and results:
 Deviations:
 - A note is found by its `File:` line when it has one, else by its `Scene:` id. The plan used `File:` only, but the design (Piece 1) defines a note as a block "with `Scene:` and `Question:`" added by the quality-control session, which may have no `File:`. Added test `test_answers_note_found_by_scene_id_without_file`. A `File:` outside the film folder is refused like a missing file (tested).
 - The scene-prompt test first appends an `## Author notes` section, because the existing `_set_section` helper only replaces a section that already exists.
+
+## Phase 4: Workflow and README integration
+
+Status: built. Files changed: `.github/workflows/vdlc-github-book.yml`, `README.md`, `tests/test_workflow.py`, `tests/test_readme.py`.
+
+Job `script` runs step "Apply author answers" (`id: answers`) before "Run script": it runs `python -m vdlc answers`, and when `git diff --quiet -- "films/$FILM/scenes" "films/$FILM/story.canvas"` fails it writes `flag=--force`; "Run script" appends `${{ steps.answers.outputs.flag }}` after the existing force expression. README's Quality control section says equal lines share one question and has the **Answering questions** paragraph.
+
+Commands and results:
+- `sdlc_stage.py verify … --phase 4 --full`: Result PASSED, 465 passed, scope: 4 files, all inside the targets.
+- First attempt failed one README test: the paragraph's bold label included its period ("**Answering questions.**"). Changed it to "**Answering questions**:", like the Author questions paragraph.
+
+Deviations:
+- The step gets `FILM` from `env` (like the commit steps) rather than a `FILM=` line in its script.
+- Added `test_answers_step_flags_force_only_when_scenes_change`: it runs the step's script in a scratch git repository with a stand-in `python`, and checks the flag is written when a scene changed and not otherwise.

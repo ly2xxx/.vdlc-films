@@ -1,6 +1,7 @@
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -178,7 +179,8 @@ EXPECTED_NAMES = [
     "✋ Review sheets",
     "4 · Scene pictures + consistency check",
     "5 · Book PDF",
-    "6 · ✋ Open the pull request",
+    "6 · ⏸ Quality control",
+    "7 · ✋ Open the pull request",
 ]
 ALL_STAGES = {
     **STAGES,
@@ -234,7 +236,7 @@ def test_picture_summary_thumbnails():
 
 
 def test_final_job_opens_pr_and_uploads_artifact():
-    _, job = jobs_by_name(load_workflow())["6 · ✋ Open the pull request"]
+    _, job = jobs_by_name(load_workflow())["7 · ✋ Open the pull request"]
     upload = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/upload-artifact"))
     assert upload["with"]["name"] == "book-pdf"
     assert upload["with"]["path"] == f"films/{FILM_EXPR}/book/*.pdf"
@@ -242,7 +244,7 @@ def test_final_job_opens_pr_and_uploads_artifact():
     assert 'gh pr create --base main --head "vdlc/$FILM"' in run
     assert 'PR_TITLE="VDLC Picture Book: $FILM"' in run
     assert '--title "$PR_TITLE"' in run
-    assert "needs.book.result == 'success'" in job["if"]
+    assert "needs.qc.result == 'success'" in job["if"]
 
 
 def test_concurrency_groups():
@@ -522,3 +524,97 @@ def test_caller_template_calls_the_engine():
     assert job["with"]["engine_ref"] == "main"
     assert job["secrets"] == "inherit"
     assert template["permissions"] == {"contents": "write", "pull-requests": "write"}
+
+
+def test_qc_job_definition():
+    qc = _job("qc")
+    assert qc["name"] == "6 · ⏸ Quality control"
+    assert needs_of(qc) == ["resolve", "book"]
+    assert "environment" not in qc
+    assert qc["timeout-minutes"] == 360
+    assert qc["if"] == "${{ !cancelled() && needs.resolve.result == 'success' && needs.book.result == 'success' }}"
+    assert qc["concurrency"] == {"group": "vdlc-${{ needs.resolve.outputs.film }}", "cancel-in-progress": False}
+    assert qc["env"]["VDLC_QC_MINUTES"] == "${{ vars.VDLC_QC_MINUTES || '60' }}"
+    assert qc["env"]["FILM"] == "${{ needs.resolve.outputs.film }}"
+    assert qc["outputs"] == {"qc": "${{ steps.wait.outputs.qc }}", "minutes": "${{ steps.wait.outputs.minutes }}"}
+
+
+def test_book_job_exposes_commit_sha():
+    book = _job("book")
+    assert book["outputs"]["sha"] == "${{ steps.commit.outputs.sha }}"
+    step = step_by_id(book, "commit")
+    assert step["run"].rstrip().endswith('echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"')
+
+
+def test_qc_wait_script_polls_and_rebuilds():
+    qc = _job("qc")
+    wait = step_by_id(qc, "wait")
+    assert wait["shell"] == "bash"
+    assert wait["env"]["BOOK_SHA"] == "${{ needs.book.outputs.sha }}"
+    run = wait["run"]
+    for fragment in [
+        "set -euo pipefail",
+        '[[ "$VDLC_QC_MINUTES" =~ ^[0-9]+$ ]]',
+        "::error::VDLC_QC_MINUTES",
+        'echo "minutes=$MINUTES" >> "$GITHUB_OUTPUT"',
+        'echo "qc=skipped" >> "$GITHUB_OUTPUT"',
+        "exit 0",
+        'echo "qc=timeout" >> "$GITHUB_OUTPUT"',
+        'echo "qc=done" >> "$GITHUB_OUTPUT"',
+        "Waiting up to $MINUTES minutes for films/$FILM/book/qc.md on vdlc/$FILM",
+        'git fetch -q origin "vdlc/$FILM"',
+        'git log --format=%H "$START..FETCH_HEAD" -- "films/$FILM/book/qc.md"',
+        "git merge --ff-only FETCH_HEAD",
+        "sleep 30",
+    ]:
+        assert fragment in run, fragment
+    rebuild = next(s for s in qc["steps"] if "python -m vdlc book" in s.get("run", ""))
+    assert rebuild["if"] == "steps.wait.outputs.qc == 'done'"
+    assert rebuild["env"]["PYTHONPATH"] == "${{ github.workspace }}/.vdlc-engine"
+    assert 'python -m vdlc book "films/$FILM" --force' in rebuild["run"]
+    assert "continue-on-error" not in rebuild
+    push = next(s for s in qc["steps"] if s.get("env", {}).get("STAGE") == "qc")
+    assert push["if"] == "steps.wait.outputs.qc == 'done'"
+    assert qc["steps"].index(rebuild) < qc["steps"].index(push)
+    setup = next(s for s in qc["steps"] if s.get("uses", "").startswith("actions/setup-python"))
+    assert setup["if"] == "steps.wait.outputs.qc == 'done'"
+    engine = next(s for s in qc["steps"] if s.get("with", {}).get("path") == ".vdlc-engine")
+    assert engine["if"] == "steps.wait.outputs.qc == 'done'"
+
+
+def test_pull_request_job_follows_qc():
+    pr = _job("pull-request")
+    assert pr["name"] == "7 · ✋ Open the pull request"
+    assert needs_of(pr) == ["resolve", "qc"]
+    assert pr["if"] == "${{ !cancelled() && needs.resolve.result == 'success' && needs.qc.result == 'success' }}"
+
+
+def test_failed_qc_skips_pull_request():
+    results = _simulate("auto", "qc")
+    assert results["qc"] == "failure"
+    assert results["pull-request"] == "skipped"
+
+
+def _run_wait_script(tmp_path, minutes):
+    """Run the wait step's validation with a value; the poll never starts for these cases."""
+    script = step_by_id(_job("qc"), "wait")["run"]
+    output, summary = tmp_path / "output", tmp_path / "summary"
+    env = {**os.environ, "VDLC_QC_MINUTES": minutes, "FILM": "f", "BOOK_SHA": "x",
+           "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": str(summary)}
+    result = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, timeout=20)
+    return result, output.read_text() if output.exists() else ""
+
+
+@pytest.mark.parametrize("value", ["abc", "-5", "301", "1.5", ""])
+def test_qc_wait_rejects_bad_minutes(tmp_path, value):
+    result, output = _run_wait_script(tmp_path, value)
+    assert result.returncode == 1
+    assert "::error::VDLC_QC_MINUTES" in result.stdout
+    assert "qc=" not in output
+
+
+@pytest.mark.parametrize("value", ["0", "00"])
+def test_qc_wait_zero_skips(tmp_path, value):
+    result, output = _run_wait_script(tmp_path, value)
+    assert result.returncode == 0
+    assert output.splitlines() == ["minutes=0", "qc=skipped"]

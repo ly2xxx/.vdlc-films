@@ -4,9 +4,11 @@ import io
 import json
 import re
 import unicodedata
+from math import ceil
 from pathlib import Path
 from typing import Any
 
+import yaml
 from reportlab.graphics import renderPDF
 from reportlab.graphics.shapes import Drawing
 from reportlab.lib.pagesizes import A5
@@ -18,10 +20,13 @@ from reportlab.pdfgen import canvas
 from svglib.svglib import svg2rlg
 
 from vdlc.config import load_config, resolve_backend
+from vdlc.kit import kit_path, svg_problems
 from vdlc.layout import Box, layout_problems, text_line_box
 from vdlc.lint import planning_notes
+from vdlc.refs import selected_ids
 from vdlc.report import Report
 from vdlc.script import has_han
+from vdlc.vault import _read_front_matter
 
 DIALOGUE_KEYS = {"speaker", "line", "gloss"}
 # Space from the caption box to the first dialogue baseline on an illustrated page.
@@ -276,6 +281,36 @@ def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Pa
         draw_checked("title", "Sketch draft: pictures are the notebook sketches", margin, y - 12,
                      font_size=11, leading=14, label="draft line")
     finish_page("title")
+    root = film_path.parent.parent
+    cast = _problem_free_cast(manifest, root)
+    if cast:
+        names = _card_names(root)
+        cell_w = (width - 2 * margin) / 2
+        cell_h = (height - 100) / 3
+        for start in range(0, len(cast), CAST_PER_PAGE):
+            draw_checked("cast", "Cast", margin, height - 56, font_size=18, leading=22, label="cast heading")
+            for index, entry in enumerate(cast[start:start + CAST_PER_PAGE]):
+                x = margin + (index % 2) * cell_w
+                y_cell = height - 76 - (index // 2 + 1) * cell_h
+                drawing = _load_illustration(root / entry["kit"])
+                if drawing is not None:
+                    s = min((cell_w - 8) / drawing.width, (cell_h - 24) / drawing.height)
+                    drawing.scale(s, s)
+                    drawing.width *= s
+                    drawing.height *= s
+                    dx = x + (cell_w - drawing.width) / 2
+                    dy = y_cell + 20 + (cell_h - 24 - drawing.height) / 2
+                    renderPDF.draw(drawing, c, dx, dy)
+                    page_boxes.append(Box("picture", "kit", dx, dy, dx + drawing.width, dy + drawing.height))
+                label = names.get(entry["card"]) or entry["card"]
+                font = _font_for(label)
+                c.setFont(font, 9)
+                c.drawCentredString(x + cell_w / 2, y_cell + 6, label)
+                box = text_line_box("cast name", label, x + (cell_w - stringWidth(label, font, 9)) / 2,
+                                    y_cell + 6, font, 9)
+                if box is not None:
+                    page_boxes.append(box)
+            finish_page("cast")
     for page in manifest["pages"]:
         label = str(page["panel"])
         picture_path = film_path / "book" / "pictures" / f"{page['panel']}.jpg"
@@ -356,6 +391,61 @@ def _previous_pdf_name(json_path: Path) -> str | None:
     return None
 
 
+CAST_PER_PAGE = 6
+
+
+def _problem_free_cast(manifest: dict[str, Any], root: Path) -> list[dict[str, Any]]:
+    """The cast entries whose kit exists and has no problems, in manifest order."""
+    return [entry for entry in manifest.get("cast") or []
+            if entry.get("kit") and not svg_problems(root / entry["kit"])]
+
+
+def _cast_page_count(manifest: dict[str, Any], root: Path) -> int:
+    return ceil(len(_problem_free_cast(manifest, root)) / CAST_PER_PAGE)
+
+
+def _card_names(root: Path) -> dict[str, str]:
+    """Card id to its front-matter name, for every card under cards/ that has both."""
+    names: dict[str, str] = {}
+    for path in sorted((root / "cards").glob("**/*.md")):
+        try:
+            meta, _ = _read_front_matter(path)
+        except (OSError, UnicodeDecodeError, yaml.YAMLError):
+            continue
+        card_id, name = meta.get("id"), meta.get("name")
+        if isinstance(card_id, str) and isinstance(name, str) and name.strip():
+            names[card_id] = name.strip()
+    return names
+
+
+def _cast_entries(film_path: str | Path, script: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every character, then every prop, the script uses, with its kit's repo path or None."""
+    root = Path(film_path).parent.parent
+    character_ids, prop_ids = selected_ids(script)
+    return [
+        {"card": card_id, "kit": f"cards/kit/{card_id}.svg" if kit_path(root, card_id).is_file() else None}
+        for card_id in character_ids + prop_ids
+    ]
+
+
+def _cast_rows(report: Report, cast: list[dict[str, Any]], root: Path) -> None:
+    have_kit = [entry for entry in cast if entry["kit"] is not None]
+    missing = [entry["card"] for entry in cast if entry["kit"] is None]
+    note = f"{len(have_kit)} of {len(cast)} cards have a kit"
+    if missing:
+        note += "; missing: " + ", ".join(missing)
+    report.add("ok", "cast", note)
+    for entry in have_kit:
+        for problem in svg_problems(root / entry["kit"]):
+            report.add("warn", f"card {entry['card']} kit", problem)
+
+
+def _layout_item(label: str) -> str:
+    if label in ("title", "cast"):
+        return f"{label} page layout"
+    return f"panel {label} layout"
+
+
 def book_film(film_path: str | Path, force: bool = False, allow_failed: bool = False) -> tuple[Report, bool]:
     film = Path(film_path)
     resolve_backend(load_config())
@@ -398,6 +488,11 @@ def book_film(film_path: str | Path, force: bool = False, allow_failed: bool = F
         report.add("ok", "illustrations", f"{illustrated} of {len(pages)} panels illustrated")
     manifest = {"film": film.name, "title": script["title"], "logline": script["logline"], "pages": pages}
     manifest["backend"] = _manifest_backend(script, checks)
+    manifest["cast"] = _cast_entries(film, script)
+    _cast_rows(report, manifest["cast"], film.parent.parent)
+    shift = _cast_page_count(manifest, film.parent.parent)
+    for page in pages:
+        page["page"] += shift
     manifest["pdf"] = new_name
     problems: list[tuple[str, str]] = []
     # problems goes fifth by position: tests replace _write_pdf with a positional-only stub.
@@ -412,10 +507,9 @@ def book_film(film_path: str | Path, force: bool = False, allow_failed: bool = F
                 stale_path.unlink()
     report.add("ok", "book", f"{len(pages)} panel pages")
     for label in overflow:
-        item = "title page layout" if label == "title" else f"panel {label} layout"
-        report.add("warn", item, "text runs past the bottom margin")
+        report.add("warn", _layout_item(label), "text runs past the bottom margin")
     for label, text in problems:
-        report.add("warn", "title page layout" if label == "title" else f"panel {label} layout", text)
+        report.add("warn", _layout_item(label), text)
     for scene in script.get("scenes", []):
         for panel in scene.get("panels", []):
             narration = panel.get("narration", "")

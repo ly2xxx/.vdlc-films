@@ -129,3 +129,8 @@ def test_quality_control_section():
     assert "## Findings for the author" in section
     assert "Not quality-checked: no qc.md arrived within" in section
     assert "Quality control skipped (VDLC_QC_MINUTES=0)." in section
+
+
+def test_quality_control_mentions_book_layout_warnings():
+    section = _section("Quality control")
+    assert "`panel <id> layout` warn rows" in section

@@ -979,3 +979,96 @@ def test_missing_or_unreadable_illustration_leaves_manifest_illustration_none(va
         _write_illustration(film, "p1", content)
     assert book_film(FILM, force=True)[1] is True
     assert _manifest(film)["pages"][0]["illustration"] is None
+
+
+from io import BytesIO
+
+from vdlc.book import _draw_text
+
+
+def _layout_rows(report):
+    return [row for row in report.rows if row.status == "warn" and row.item.endswith(" layout")]
+
+
+def _illustrated_chinese_dialogue_book(film, gloss="Hello."):
+    _valid_book(film, panels=("p1",))
+    _write_script(film, [_scene(_panel("p1", narration="Narration.",
+                                       dialogue=[{"speaker": "Dad", "line": "你好", "gloss": gloss}]))])
+    _write_picture(film, "p1")
+    _write_illustration(film, "p1", SIMPLE_ILLUSTRATION)
+
+
+def test_draw_text_appends_one_box_per_drawn_line():
+    boxes = []
+    c = pdfcanvas.Canvas(BytesIO())
+    _draw_text(c, "word " * 30, 36, 500, max_width=80, boxes=boxes, label="narration")
+    # The trailing space wraps to a final empty line, which draws nothing and so has no box.
+    assert len(boxes) == len([line for line in _wrap("word " * 30, "Helvetica", 11, 80) if line])
+    assert all(box.kind == "text" and box.label == "narration" for box in boxes)
+
+
+def test_write_pdf_records_all_box_kinds(vault, monkeypatch):
+    film = _film(vault)
+    _illustrated_chinese_dialogue_book(film)
+    captured = []
+
+    def fake_layout(boxes):
+        captured.extend(boxes)
+        return []
+
+    monkeypatch.setattr(vdlc.book, "layout_problems", fake_layout)
+    report, ok = book_film(film, force=True)
+    assert ok is True
+    assert {"text", "picture", "illustration", "caption"} <= {box.kind for box in captured}
+
+
+def test_book_film_has_no_layout_warnings_for_fixture(vault):
+    film = _film(vault)
+    _valid_book(film, panels=("p1",))
+    _write_picture(film, "p1")
+    report, ok = book_film(film, force=True)
+    assert ok is True
+    assert _layout_rows(report) == []
+
+
+def test_book_film_no_panels_has_no_layout_warnings(vault):
+    film = _film(vault)
+    _write_script(film, [], title="Empty", logline="A logline.")
+    _write_checks(film, {})
+    report, ok = book_film(film, force=True)
+    assert ok is True
+    assert _layout_rows(report) == []
+
+
+def test_book_film_illustrated_chinese_dialogue_and_gloss_has_no_layout_warnings(vault):
+    film = _film(vault)
+    _illustrated_chinese_dialogue_book(film)
+    report, ok = book_film(film, force=True)
+    assert ok is True
+    assert _layout_rows(report) == []
+
+
+def test_book_film_three_line_title_has_no_layout_warnings(vault):
+    film = _film(vault)
+    _valid_book(film, panels=("p1",))
+    long_title = "A Very Long Title That Wraps Across Three Lines In The Book Stage Layout"
+    assert len(_wrap(long_title, "Helvetica", 24, A5[0] - 2 * 36)) == 3
+    _write_script(film, [_scene(_panel("p1"))], title=long_title)
+    _write_picture(film, "p1")
+    report, ok = book_film(film, force=True)
+    assert ok is True
+    assert _layout_rows(report) == []
+
+
+def test_book_film_caption_dialogue_gap_8_reports_dialogue_border(vault, monkeypatch):
+    film = _film(vault)
+    _illustrated_chinese_dialogue_book(film, gloss="")
+    monkeypatch.setattr(vdlc.book, "CAPTION_DIALOGUE_GAP", 8)
+    report, ok = book_film(film, force=True)
+    assert ok is True
+    assert not any(row.status == "fail" for row in report.rows)
+    pdf_path, manifest_path = _outputs(film)
+    assert pdf_path.is_file() and manifest_path.is_file()
+    assert ("warn", "panel p1 layout", "dialogue crosses the caption box border") in [
+        (row.status, row.item, row.note) for row in report.rows
+    ]

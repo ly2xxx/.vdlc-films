@@ -22,7 +22,8 @@ def test_h2_headings_in_order():
 def test_stage_display_names():
     section = _section("What it does")
     for name in ["1 · Canvas from the sketch", "2 · Ollama writes the script", "3 · Reference sheets",
-                 "4 · Scene pictures + consistency check", "5 · Book PDF"]:
+                 "4 · Scene pictures + consistency check", "5 · Book PDF", "6 · ⏸ Quality control",
+                 "7 · Silent animatic", "8 · ✋ Open the pull request"]:
         assert name in section
         assert f"name: {name}" in WORKFLOW
 
@@ -172,3 +173,23 @@ def test_outputs_lists_shot_plan():
     section = _section("Outputs")
     assert "films/<film>/book/shots.json" in section
     assert "python -m vdlc shots films/<film>" in section
+
+
+def test_what_it_does_names_silent_animatic():
+    section = _section("What it does")
+    assert "silent animatic" in section.lower()
+    assert "`animatic` run artifact" in section
+    assert "7 · ✋ Open the pull request" not in README
+
+
+def test_outputs_lists_animatic():
+    section = _section("Outputs")
+    assert "`films/<film>/book/<story-name>-animatic.mp4`" in section
+    assert "run artifact" in section and "never committed" in section
+
+
+def test_local_commands_list_shots_and_animatic():
+    section = _section("Run it")
+    for command in ("questions", "answers", "shots", "animatic"):
+        assert f"`{command}`" in section
+    assert "ffmpeg" in section

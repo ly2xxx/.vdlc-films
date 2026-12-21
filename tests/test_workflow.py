@@ -632,3 +632,58 @@ def test_pull_request_body_starts_with_qc_note():
     assert 'Quality control skipped (VDLC_QC_MINUTES=0).' in run
     assert '''PR_BODY="$(printf '%s\\n\\n%s' "$QC_NOTE" "$PR_BODY")"''' in run
     assert 'gh pr edit "vdlc/$FILM" --body "$PR_BODY"' in run
+
+
+def test_book_job_runs_questions_after_book_before_commit():
+    job = _job("book")
+    runs = [step.get("run", "") for step in job["steps"]]
+    book_i = next(i for i, run in enumerate(runs) if "python -m vdlc book" in run)
+    questions_i = next(i for i, run in enumerate(runs) if "python -m vdlc questions" in run)
+    commit_i = next(i for i, run in enumerate(runs) if 'git add -A "films/$FILM" cards' in run)
+    assert book_i < questions_i < commit_i
+    assert runs[questions_i] == 'python -m vdlc questions "films/${{ needs.resolve.outputs.film }}"'
+    assert "force" not in runs[questions_i]
+    step = job["steps"][questions_i]
+    assert step["env"]["PYTHONPATH"] == "${{ github.workspace }}/.vdlc-engine"
+
+
+def _pr_body_run() -> str:
+    pr = _job("pull-request")
+    return next(s for s in pr["steps"] if s.get("name") == "Open pull request")["run"]
+
+
+def test_pull_request_reports_author_questions():
+    run = _pr_body_run()
+    grep = """OPEN=$(grep -cE '^Answer:[[:space:]]*$' "films/$FILM/questions.md" 2>/dev/null || true)"""
+    assert grep in run
+    note = "Questions for the author: $OPEN open in films/$FILM/questions.md."
+    assert run.index('if [ "$OPEN" -gt 0 ]; then') < run.index(note)
+    assert run.index('QC_NOTE="$(cat "films/$FILM/book/qc.md")"') < run.index(grep)
+    assert run.index(grep) < run.index("gh pr create")
+
+
+def _run_question_count(tmp_path, questions_text):
+    """Run the PR step's question-count lines with a questions file (or none)."""
+    run = _pr_body_run()
+    start = run.index("OPEN=$(grep")
+    end = run.index("\nfi", run.index('if [ "$OPEN" -gt 0 ]')) + 3
+    film = tmp_path / "films/f"
+    film.mkdir(parents=True)
+    if questions_text is not None:
+        (film / "questions.md").write_text(questions_text, encoding="utf-8")
+    script = 'set -euo pipefail\nFILM=f\nPR_BODY="Body."\n' + run[start:end] + '\nprintf "%s" "$PR_BODY"'
+    result = subprocess.run(["bash", "-c", script], cwd=tmp_path, capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stderr
+    return result.stdout
+
+
+def test_pull_request_question_count_adds_paragraph(tmp_path):
+    text = "## title\n\nAnswer: \n\n## 1-abc\n\nAnswer:\n\n## 2-def\n\nAnswer: yes\n"
+    assert _run_question_count(tmp_path, text) == (
+        "Body.\n\nQuestions for the author: 2 open in films/f/questions.md.")
+
+
+@pytest.mark.parametrize("text", [None, "## title\n\nAnswer: Big Day\n"])
+def test_pull_request_question_count_silent_without_open_questions(tmp_path, text):
+    assert _run_question_count(tmp_path, text) == "Body."
+

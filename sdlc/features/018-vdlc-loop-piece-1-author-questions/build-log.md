@@ -35,3 +35,17 @@ Commands and results:
 
 Deviations:
 - The CLI tests check the report's table rows (`| ok | questions |`, `| fail | input |`) rather than the bare words, which a path could also contain.
+
+## Phase 4: Book workflow and pull-request summary
+
+Status: built. Files changed: `.github/workflows/vdlc-github-book.yml`, `tests/test_workflow.py`.
+
+Job `book` has a step "Write author questions" (`id: questions`) after "Run book" and before the commit. "Open pull request" counts empty `Answer:` lines and, when any are open, adds `Questions for the author: $OPEN open in films/$FILM/questions.md.` as its own paragraph at the end of the body.
+
+Commands and results:
+- `sdlc_stage.py verify … --phase 4 --full`: Result PASSED, 427 passed, scope: 2 files, all inside the targets.
+- First attempt failed in my own new test: its slice of the step's script stopped at the "fi" in "films". Fixed the slice to look for the closing `fi` line.
+
+Deviations:
+- The question line is added with `printf '%s\n\n%s'`, a blank line before it, so it is its own paragraph. The plan's snippet added a single newline, which Markdown joins to the paragraph before. The plan's exact grep line and paragraph text are unchanged.
+- No `_pr_create_run()` helper exists; the tests use a local `_pr_body_run()`. Two more tests run the step's counting lines in bash: two empty answers give the paragraph with 2, and no file or no open answer adds nothing.

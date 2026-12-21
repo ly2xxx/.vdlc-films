@@ -1,0 +1,49 @@
+# Caller for the VDLC Picture Book engine. Copy this file to
+# .github/workflows/vdlc-book.yml in a content repository (one with cards/ and films/).
+# The engine (ly2xxx/.github-film) does the work; every secret, variable, label and
+# the vdlc-review environment live on the content repository.
+name: VDLC Picture Book
+
+on:
+  workflow_dispatch:
+    inputs:
+      film:
+        description: "Film folder name, e.g. 001-walter-dad"
+        required: true
+        type: string
+      start:
+        description: "Stage to start from"
+        required: false
+        default: auto
+        type: choice
+        options: [auto, canvas, script, refs, pictures, book]
+      force:
+        description: "Force stage outputs"
+        required: false
+        default: false
+        type: boolean
+      image_backend:
+        description: "Image backend: auto (Gemini when GEMINI_API_KEY is set, else sketch draft), gemini or sketch"
+        required: false
+        default: auto
+        type: choice
+        options: [auto, gemini, sketch]
+  issues:
+    types: [opened, labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  book:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.issue.labels.*.name, 'vdlc')
+    # Keep engine_ref equal to the @ref here, so the workflow and the Python package match.
+    uses: ly2xxx/.github-film/.github/workflows/vdlc-github-book.yml@main
+    with:
+      film: ${{ inputs.film }}
+      start: ${{ inputs.start || 'auto' }}
+      force: ${{ inputs.force || false }}
+      image_backend: ${{ inputs.image_backend || 'auto' }}
+      engine_ref: main
+    secrets: inherit

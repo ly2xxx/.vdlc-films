@@ -132,7 +132,7 @@ def test_stage_commands_install_and_force():
     jobs = jobs_by_name(load_workflow())
     for name, command in STAGES.items():
         runs = _runs(jobs[name][1])
-        install = next(i for i, run in enumerate(runs) if "pip install -r requirements.txt" in run)
+        install = next(i for i, run in enumerate(runs) if "pip install -r .vdlc-engine/requirements.txt" in run)
         call = next(i for i, run in enumerate(runs) if f'python -m vdlc {command} "films/{FILM_EXPR}"' in run)
         assert install < call
         assert FORCE_EXPR in runs[call]
@@ -217,7 +217,7 @@ def test_pictures_and_book_commands():
     jobs = jobs_by_name(load_workflow())
     for name, command in (("4 · Scene pictures + consistency check", "pictures"), ("5 · Book PDF", "book")):
         runs = _runs(jobs[name][1])
-        install = next(i for i, run in enumerate(runs) if "pip install -r requirements.txt" in run)
+        install = next(i for i, run in enumerate(runs) if "pip install -r .vdlc-engine/requirements.txt" in run)
         call = next(i for i, run in enumerate(runs) if f'python -m vdlc {command} "films/{FILM_EXPR}"' in run)
         assert install < call
         assert FORCE_EXPR in runs[call]
@@ -267,7 +267,9 @@ def test_existing_suite_unchanged():
     for line in ("PyYAML>=6.0.5", "Pillow>=13.0.0", "reportlab>=5.1.3"):
         assert line in requirements
     text = WORKFLOW.read_text(encoding="utf-8")
-    assert "sdlc.yml" not in text and "ly2xxx/.github" not in text
+    assert "sdlc.yml" not in text
+    # The engine lives in ly2xxx/.github-film; nothing may point at the sdlc repo ly2xxx/.github.
+    assert not re.search(r"ly2xxx/\.github(?![-\w])", text)
 
 
 def _evaluate(condition: str, results: dict[str, str], start: str) -> bool:
@@ -465,3 +467,49 @@ def test_final_pr_title_and_body_for_sketch_backend():
 
 def test_final_pr_title_for_gemini_backend():
     assert 'PR_TITLE="VDLC Picture Book: $FILM"' in _pr_create_run()
+
+
+def test_workflow_call_trigger_for_content_repos():
+    call = triggers(load_workflow())["workflow_call"]
+    inputs = call["inputs"]
+    assert set(inputs) == {"film", "start", "force", "image_backend", "engine_repository", "engine_ref"}
+    assert inputs["film"]["required"] is False
+    assert inputs["engine_repository"]["default"] == "ly2xxx/.github-film"
+    assert inputs["engine_ref"]["default"] == "main"
+    assert set(call["secrets"]) == {"OLLAMA_API_KEY", "GEMINI_API_KEY"}
+    assert not any(secret["required"] for secret in call["secrets"].values())
+
+
+def test_stages_run_the_checked_out_engine():
+    jobs = jobs_by_name(load_workflow())
+    for name, command in ALL_STAGES.items():
+        steps = jobs[name][1]["steps"]
+        checkouts = [step for step in steps if step.get("uses", "").startswith("actions/checkout")]
+        # First the content repository (the caller), then the engine beside it.
+        assert "repository" not in checkouts[0]["with"]
+        engine = checkouts[1]["with"]
+        assert engine["path"] == ".vdlc-engine"
+        assert engine["repository"] == "${{ inputs.engine_repository || 'ly2xxx/.github-film' }}"
+        assert engine["ref"] == "${{ inputs.engine_ref || 'main' }}"
+        run = next(step for step in steps if f"python -m vdlc {command}" in step.get("run", ""))
+        assert run["env"]["PYTHONPATH"] == "${{ github.workspace }}/.vdlc-engine"
+
+
+def test_engine_folder_is_never_committed():
+    jobs = jobs_by_name(load_workflow())
+    for name in ALL_STAGES:
+        commit = next(run for run in _runs(jobs[name][1]) if "git commit" in run)
+        assert ".vdlc-engine" not in commit
+    assert ".vdlc-engine/" in (ROOT / ".gitignore").read_text(encoding="utf-8")
+
+
+def test_caller_template_calls_the_engine():
+    template = yaml.safe_load((ROOT / "templates/vdlc-book.yml").read_text(encoding="utf-8"))
+    on = triggers(template)
+    assert set(on) == {"workflow_dispatch", "issues"}
+    assert on["workflow_dispatch"]["inputs"] == triggers(load_workflow())["workflow_dispatch"]["inputs"]
+    job = template["jobs"]["book"]
+    assert job["uses"] == "ly2xxx/.github-film/.github/workflows/vdlc-github-book.yml@main"
+    assert job["with"]["engine_ref"] == "main"
+    assert job["secrets"] == "inherit"
+    assert template["permissions"] == {"contents": "write", "pull-requests": "write"}

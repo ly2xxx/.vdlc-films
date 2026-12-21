@@ -4,6 +4,7 @@ import argparse
 import re
 from pathlib import Path
 
+from vdlc.animatic import AnimaticInputError, animatic_film
 from vdlc.answers import answers_film
 from vdlc.book import BookInputError, book_film
 from vdlc.canvas import CanvasInputError, canvas_film
@@ -87,6 +88,9 @@ def build_parser() -> argparse.ArgumentParser:
     shots = commands.add_parser("shots", help="Plan shot durations and camera moves.")
     shots.add_argument("film")
     shots.add_argument("--force", action="store_true")
+    animatic = commands.add_parser("animatic", help="Render the silent animatic MP4 from the shot plan.")
+    animatic.add_argument("film")
+    animatic.add_argument("--force", action="store_true")
     return parser
 
 
@@ -111,6 +115,8 @@ def main(argv: list[str] | None = None) -> int:
             report, clean = answers_film(args.film)
         elif args.command == "shots":
             report, clean = shots_film(args.film, force=args.force)
+        elif args.command == "animatic":
+            report, clean = animatic_film(args.film, force=args.force)
         else:
             return 2
     except (
@@ -120,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
         RefsInputError,
         PicturesInputError,
         BookInputError,
+        AnimaticInputError,
     ) as exc:
         error = Report("VDLC")
         error.add("fail", "input", str(exc))

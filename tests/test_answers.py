@@ -102,7 +102,7 @@ def test_answers_skips_empty_and_already_applied_answers(vault):
     assert (film / "story.canvas").read_bytes() == before
     assert not any(status == "warn" for status, _, _ in _rows(report))
     assert _status(film, "note-1") == "applied"
-    assert ("ok", "answers", "0 applied, 1 open") in _rows(report)
+    assert ("ok", "answers", "0 applied, 0 skipped, 1 open") in _rows(report)
 
 
 LINE = "- Co-worker 1: Hi dummy [guess]"
@@ -327,3 +327,88 @@ def test_answers_note_never_touches_canvas_or_questions(vault):
     assert (film / "story.canvas").read_bytes() == canvas_before
     assert any(row.status == "warn" and row.item == "question note-1" for row in report.rows)
 
+
+
+def _no_post(calls):
+    return _fake([], calls)
+
+
+def test_answers_skip_title_normalized_marks_skipped_without_post_or_writes(vault):
+    film = _film(vault)
+    _write_questions(film, [_title_q(answer="Skip.")])
+    title, canvas = _title_line(film), (film / "story.canvas").read_text(encoding="utf-8")
+    calls = []
+    report, ok = answers_film(film, _no_post(calls))
+    assert ok is True and calls == []
+    assert _title_line(film) == title
+    assert (film / "story.canvas").read_text(encoding="utf-8") == canvas
+    assert _status(film, "title") == "skipped"
+    assert ("ok", "question title", "skipped") in _rows(report)
+    assert _rows(report)[-1] == ("ok", "answers", "0 applied, 1 skipped, 0 open")
+    # The answer is kept as written.
+    assert next(q.answer for q in read_questions(film / "questions.md") if q.id == "title") == "Skip."
+
+
+def test_answers_skip_guess_does_not_change_scene_or_canvas(scene4):
+    film, _ = scene4
+    _write_questions(film, [_guess_q("skip")])
+    scene, canvas = _scene_text(film, "s4-elevator.md"), (film / "story.canvas").read_text(encoding="utf-8")
+    calls = []
+    report, ok = answers_film(film, _no_post(calls))
+    assert ok is True and calls == []
+    assert _scene_text(film, "s4-elevator.md") == scene
+    assert (film / "story.canvas").read_text(encoding="utf-8") == canvas
+    assert _status(film, "q1") == "skipped"
+    assert ("ok", "question q1", "skipped") in _rows(report)
+    assert _rows(report)[-1] == ("ok", "answers", "0 applied, 1 skipped, 0 open")
+
+
+def test_answers_skip_note_does_not_append_or_touch_canvas(vault):
+    film = _film(vault)
+    _write_questions(film, [_note_q(file="scenes/s1-dinner.md", answer="SKIP!")])
+    scene, canvas = _scene_text(film, "s1-dinner.md"), (film / "story.canvas").read_text(encoding="utf-8")
+    calls = []
+    report, ok = answers_film(film, _no_post(calls))
+    assert ok is True and calls == []
+    assert _scene_text(film, "s1-dinner.md") == scene
+    assert (film / "story.canvas").read_text(encoding="utf-8") == canvas
+    assert _status(film, "note-1") == "skipped"
+    assert ("ok", "question note-1", "skipped") in _rows(report)
+    assert _rows(report)[-1] == ("ok", "answers", "0 applied, 1 skipped, 0 open")
+
+
+def test_answers_skip_mixed_with_applied_and_open(scene4):
+    film, _ = scene4
+    _write_questions(film, [_title_q(answer=""), _guess_q("keep"), _guess_q("skip", line=OTHER, qid="q2")])
+    report, _ = answers_film(film, _no_post([]))
+    assert _status(film, "q1") == "applied"
+    assert _status(film, "q2") == "skipped"
+    assert _rows(report)[-1] == ("ok", "answers", "1 applied, 1 skipped, 1 open")
+    # A word that only contains "skip" is an ordinary answer, not a skip.
+    _write_questions(film, [_note_q(file="scenes/s1-dinner.md", answer="skip the dinner scene")])
+    answers_film(film, _no_post([]))
+    assert _status(film, "note-1") == "applied"
+
+
+def test_answers_empty_answer_stays_open_and_no_question_row(vault):
+    film = _film(vault)
+    _write_questions(film, [_title_q(answer="")])
+    calls = []
+    report, ok = answers_film(film, _no_post(calls))
+    assert ok is True and calls == []
+    assert _status(film, "title") == ""
+    assert not [row for row in _rows(report) if row[1].startswith("question")]
+    assert _rows(report)[-1] == ("ok", "answers", "0 applied, 0 skipped, 1 open")
+
+
+def test_answers_already_skipped_is_left_alone(vault):
+    film = _film(vault)
+    path = _write_questions(film, [_title_q(answer="Skip.", status="skipped")])
+    before = path.read_text(encoding="utf-8")
+    calls = []
+    report, _ = answers_film(film, _no_post(calls))
+    assert calls == []
+    assert path.read_text(encoding="utf-8") == before
+    assert _status(film, "title") == "skipped"
+    assert not [row for row in _rows(report) if row[1].startswith("question")]
+    assert _rows(report)[-1] == ("ok", "answers", "0 applied, 0 skipped, 0 open")

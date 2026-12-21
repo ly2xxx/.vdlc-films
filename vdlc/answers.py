@@ -17,6 +17,7 @@ PostJson = Callable[[str, dict[str, str], dict], dict]
 
 _GUESS_MARKER = re.compile(r" ?\[guess(?::[^\]]*)?\]")
 _SIMPLE_GUESS = {"yes", "keep", "correct"}
+SKIP = "skip"
 MAX_CHANGES = 6
 
 
@@ -222,8 +223,16 @@ def answers_film(film_path: str | Path, post_json: PostJson | None = None) -> tu
         return report, True
     questions = read_questions(questions_path)
     applied: set[str] = set()
+    skipped: set[str] = set()
     for question in questions:
-        if not question.answer.strip() or question.status.strip() == "applied":
+        if question.status.strip() in ("applied", "skipped"):
+            continue
+        if question.answer.strip().lower().rstrip(".!") == SKIP:
+            # The author chose not to answer: close the question and change nothing else.
+            skipped.add(question.id)
+            report.add("ok", f"question {question.id}", "skipped")
+            continue
+        if not question.answer.strip():
             continue
         done = False
         if question.kind == "title":
@@ -235,9 +244,11 @@ def answers_film(film_path: str | Path, post_json: PostJson | None = None) -> tu
         if done:
             applied.add(question.id)
             report.add("ok", f"question {question.id}", "applied")
-    if applied:
-        updated = [_replace_status(q, "applied") if q.id in applied else q for q in questions]
+    if applied or skipped:
+        updated = [_replace_status(q, "applied") if q.id in applied
+                   else _replace_status(q, "skipped") if q.id in skipped else q for q in questions]
         questions_path.write_text(render_questions(path.name, updated), encoding="utf-8")
-    still_open = sum(1 for q in questions if q.id not in applied and q.status.strip() != "applied")
-    report.add("ok", "answers", f"{len(applied)} applied, {still_open} open")
+    still_open = sum(1 for q in questions if q.id not in applied | skipped
+                     and q.status.strip() not in ("applied", "skipped"))
+    report.add("ok", "answers", f"{len(applied)} applied, {len(skipped)} skipped, {still_open} open")
     return report, True

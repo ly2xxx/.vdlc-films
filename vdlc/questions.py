@@ -11,9 +11,16 @@ from vdlc.report import Report
 from vdlc.vault import Film, load_film
 
 GUESS = re.compile(r"\[guess(?::[^\]]*)?\]")
+# "[guess: …]" with only an ellipsis explains the marker (a scene's header line); it asks nothing.
+_PLACEHOLDER = re.compile(r"\[guess:\s*(?:…|\.\.\.)\s*\]")
 
 LABELS = ("Scene", "File", "Line", "Question", "Answer", "Status")
 HOW_TO = "Answer each question by writing after `Answer:` and keep the `Status:` line."
+
+
+def is_placeholder(marker: str) -> bool:
+    """True for a marker that only shows the form, such as "[guess: …]"."""
+    return _PLACEHOLDER.fullmatch(marker.strip()) is not None
 
 
 @dataclass
@@ -62,7 +69,7 @@ def collect_questions(film: Film) -> list[Question]:
         seen: set[str] = set()
         for raw in scene.body.splitlines():
             line = raw.strip()
-            if line in seen or not GUESS.search(line):
+            if line in seen or all(is_placeholder(marker) for marker in GUESS.findall(line)):
                 continue
             seen.add(line)
             digest = hashlib.sha1(line.encode("utf-8")).hexdigest()[:6]
@@ -130,17 +137,20 @@ def questions_film(film_path: str | Path) -> tuple[Report, bool]:
     film = load_film(film_dir)
     path = film_dir / "questions.md"
     existing = read_questions(path) if path.exists() else []
-    answers_by_id = {q.id: q.answer for q in existing if q.kind != "note"}
+    existing_by_id = {q.id: q for q in existing if q.kind != "note"}
     kept_notes = [q for q in existing if q.kind == "note" and q.status.strip() != "applied"]
     questions = collect_questions(film)
     for question in questions:
-        question.answer = answers_by_id.get(question.id, "")
+        old = existing_by_id.get(question.id)
+        if old is not None:
+            question.answer = old.answer
+            if old.status.strip() == "skipped":
+                question.status = "skipped"
     questions.extend(kept_notes)
-    text = render_questions(film.path.name, questions)
-    path.write_text(text, encoding="utf-8")
-    answers = [line[len("Answer:"):].strip() for line in text.splitlines() if line.startswith("Answer:")]
-    open_count = sum(1 for answer in answers if not answer)
-    answered_count = len(answers) - open_count
+    path.write_text(render_questions(film.path.name, questions), encoding="utf-8")
+    skipped_count = sum(1 for q in questions if q.status.strip() == "skipped")
+    open_count = sum(1 for q in questions if not q.answer.strip() and q.status.strip() != "skipped")
+    answered_count = len(questions) - open_count - skipped_count
     report = Report(f"VDLC questions: {film_dir}")
-    report.add("ok", "questions", f"{open_count} open, {answered_count} answered")
+    report.add("ok", "questions", f"{open_count} open, {answered_count} answered, {skipped_count} skipped")
     return report, True

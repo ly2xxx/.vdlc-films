@@ -104,6 +104,14 @@ Read from the code on Dec 21, 2026 (main at 5fb22e7). Use these exactly.
   scene has that section. CLI `answers`. Job `script` runs step "Apply author
   answers" (`id: answers`) and forces the script when scenes or the canvas
   changed. README **Answering questions** paragraph. 469 tests.
+- Piece 3 (PR 142, feature 020): `vdlc/kit.py` with `KIT_MAX_BYTES`,
+  `ALLOWED_TAGS`, `kit_path(root, card_id)` and `svg_problems(path)` (stops at
+  entities without parsing). `book.json` has `cast`: `[{"card", "kit"}]`,
+  characters then props; rows `ok cast "<k> of <n> cards have a kit[; missing:
+  …]"` and `warn card <id> kit <problem>`. Problem-free kits are drawn on Cast
+  pages (2 × 3) after the title page, labelled with the card's `name`; panel
+  `page` numbers shift by the Cast page count; label `cast` maps to
+  `cast page layout`. README **Character kit** paragraph. 503 tests.
 
 ## Piece 1: Author questions file
 

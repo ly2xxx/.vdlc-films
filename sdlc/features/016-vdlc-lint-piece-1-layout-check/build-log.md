@@ -26,3 +26,15 @@ Commands and results:
 Deviations:
 - `test_draw_text_appends_one_box_per_drawn_line` counts only non-empty wrapped lines. `"word " * 30` ends with a space, so `_wrap` returns a final empty line; the design gives an empty line no box, so the plan's count (all wrapped lines) was one too many.
 - `c.showPage()` calls go through a local `finish_page(page_label)` that runs `layout_problems` and clears the page's boxes, so the check runs once per page in one place.
+
+## Phase 3: README Quality control paragraph and test
+
+Status: built. Files changed: `README.md`, `tests/test_readme.py`.
+
+The `## Quality control` section gains a **Book layout** paragraph (text checked against text, pictures, the illustration and the caption box; `title page layout` / `panel <id> layout` warn rows; the PDF and manifest are still written). `test_quality_control_mentions_book_layout_warnings` checks the key phrase.
+
+Commands and results:
+- `python -m pytest tests/test_readme.py -v`: passed.
+- `sdlc_stage.py verify --test-command "python -m pytest -q" --feature 016-vdlc-lint-piece-1-layout-check --phase 3 --full`: Result PASSED; the whole suite passed (363 tests) and so did the Verify blocks of phases 1–3; scope: 2 files, all inside the targets.
+
+Deviations: none.

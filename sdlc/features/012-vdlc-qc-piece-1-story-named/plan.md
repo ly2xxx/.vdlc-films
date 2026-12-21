@@ -1,79 +1,46 @@
-<!-- sdlc stage=plan model=deepseek-v4.1-flash:cloud from=intent.md,spec.md,docs/vdlc-qc.md#rules-for-every-piece,docs/vdlc-qc.md#facts-the-plan-must-not-guess,docs/vdlc-qc.md#piece-1@fc66c05 -->
+<!-- sdlc stage=plan model=deepseek-v4.1-flash:cloud from=intent.md,spec.md,docs/vdlc-qc.md#rules-for-every-piece,docs/vdlc-qc.md#facts-the-plan-must-not-guess,docs/vdlc-qc.md#piece-1@38677d2 -->
 ## Approach
-
-Add `book_slug` and move the book write to `book/<slug>.pdf` with a `pdf` manifest field, guarded "exists" logic and stale-PDF cleanup; then reflow the title page from `_draw_text` baselines and return below-margin page labels as non-fatal warnings; finally point the workflow artifact/PR body and README at `book.json`'s `pdf`.
+Extend `vdlc/book.py` in place: add `book_slug`, write `book/<slug>.pdf` with `"pdf"` in `book.json`, clean stale PDFs, change `_write_pdf` to wrap the title page from measured baselines and return text-overflow labels, and add warn rows without changing exit status. Then update the workflow artifact/PR body and README to the slugged PDF, changing only the tests that pin the old `book.pdf` name or fixed title-page height.
 
 ## Coverage
 
 | Done when (intent.md) | Spec behaviours | Phase |
 | :-- | :-- | :-- |
-| `book_slug(title, fallback)` in `vdlc/book.py` normalises a title as specified (NFKD, ASCII only, lower-cased, non-alphanumeric runs to `-`, trimmed, cut to 60 characters, trimmed again) and returns the fallback film folder name when the result is empty, so "The Banking Job" gives `the-banking-job` and a Han-only title gives the film name. | 1, 2, 3, 4, 5, 6 | Phase 1 |
-| `book_film` writes `book/<slug>.pdf`, adds `"pdf": "<slug>.pdf"` to `book.json`, treats "exists" as: not `--force`, `book.json` parses, has `pdf`, and that file exists (row reads "<slug>.pdf and book.json already exist"), rebuilds a `book.json` without `pdf`, and removes `book/book.pdf` and the PDF the previous `book.json` named when either differs from the new name. | 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 | Phase 1 |
-| The title page wraps the title with `_draw_text` at 24 pt, leading 28, from `height - 120`; the logline starts 10 pt below the title's last line; the draft line starts 12 pt below the logline's last line; nothing is drawn at a fixed height after the title, so a 120-character title and a 3-line logline stay on the page with the draft line below. | 17, 18, 19, 20, 21 | Phase 2 |
-| `_write_pdf` returns `(pdf_bytes, overflow)`, where `overflow` lists page labels (`"title"` or the panel id) whose text went below `margin`; `book_film` adds one `warn` row per entry, item `panel <id> layout` or `title page layout`, detail "text runs past the bottom margin", and the exit code is unchanged. | 22, 23, 24, 25, 26, 27, 28 | Phase 3 |
-| The PR job's artifact path is `films/<film>/book/*.pdf`, its body names `book.json`'s `pdf` instead of `book.pdf`, and README `## Outputs` lists `films/<film>/book/<story-name>.pdf`. | 29, 30, 31 | Phase 4 |
-| The existing tests still pass. | 32 | Phase 4 |
+| `book_slug(title, fallback)` normalises a title as specified and returns the fallback film folder name when empty | 1-6 | Phase 1 |
+| `book_film` writes `book/<slug>.pdf`, adds `"pdf"` to `book.json`, implements the new exists rule, rebuilds missing/legacy manifests, and removes stale PDFs | 7-16 | Phase 1 |
+| The title page wraps the title at 24 pt, leading 28, from `height - 120`; logline starts 10 pt below the title's last line; draft line starts 12 pt below the logline's last line; no fixed height after the title | 17-22 | Phase 2 |
+| `_write_pdf` returns `(pdf_bytes, overflow)` and `book_film` adds one warn row per overflow entry without changing exit code | 23-28 | Phase 2 |
+| The PR job's artifact path is `films/<film>/book/*.pdf`, its body names `book.json`'s `pdf`, and README `## Outputs` lists `films/<film>/book/<story-name>.pdf` | 29-31 | Phase 3 |
+| The existing tests still pass | 32 | Phases 1-3 |
 
 ## Phase 1: Story-named PDF and manifest
-
 <!-- phase: 1 -->
 <!-- targets: vdlc/book.py, tests/test_book.py -->
-<!-- frozen: tests/test_readme.py, tests/test_workflow.py, .github/workflows/vdlc-github-book.yml, README.md -->
+<!-- frozen: tests/test_readme.py, tests/test_workflow.py, tests/conftest.py, .github/workflows/vdlc-github-book.yml, README.md -->
 
-**Goal:** A film's book is written to `book/<slug>.pdf`, the manifest records that file as `pdf`, and stale `book.pdf` / previously named PDFs are removed only when safe.
+**Goal:** A book written from a script titled “The Banking Job” lands at `book/the-banking-job.pdf`, `book.json` records that name, and stale PDFs are removed.
 
 **Changes:**
-- `vdlc/book.py`: add `import re` and `import unicodedata`.
-- `vdlc/book.py`: add:
-  ```python
-  def book_slug(title: str, fallback: str) -> str:
-      ascii_title = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode("ascii")
-      slug = re.sub(r"[^a-z0-9]+", "-", ascii_title.lower()).strip("-")[:60].strip("-")
-      return slug or fallback
-  ```
-- `vdlc/book.py`: keep `def book_film(film_path: str | Path, force: bool = False, allow_failed: bool = False) -> tuple[Report, bool]:`. Reorder it to:
-  1. `film_path = Path(film_path)`, `book_dir = film_path / "book"`, `manifest_path = book_dir / "book.json"`.
-  2. Read the previous manifest before any write: `previous_pdf_name: str | None = None`; if `manifest_path.is_file()`, `json.loads(manifest_path.read_text(encoding="utf-8"))` inside `try/except (OSError, json.JSONDecodeError)`; when the parsed value is a dict and `isinstance(previous.get("pdf"), str)` and the string is non-empty, set `previous_pdf_name = previous["pdf"]`; otherwise leave it `None`.
-  3. Read the script with `script = _read_script(film_path)`, compute `pdf_name = f"{book_slug(script['title'], film_path.name)}.pdf"`, `pdf_path = book_dir / pdf_name`.
-  4. If `not force` and `previous_pdf_name == pdf_name` and `pdf_path.is_file()`: call `report.ok("exists", f"{pdf_name} and book.json already exist")`, return `(report, True)` immediately without writing PDF or manifest.
-  5. Continue the existing checks/pages/backend/manifest construction, then set `manifest["pdf"] = pdf_name` before serialising. Keep the existing JSON write format and `_write_pdf(title, logline, manifest, film_path)` call (still returning bytes in this phase).
-  6. After writing the PDF and manifest, build cleanup candidates `[book_dir / "book.pdf"]` and, when `previous_pdf_name` is not `None`, `[book_dir / previous_pdf_name]`. For each candidate, if `candidate != pdf_path` and `candidate.is_file()`, call `candidate.unlink()`. If `previous_pdf_name` equals the new `pdf_name`, keep it.
-- `tests/test_book.py`: update `_outputs(film)` to read `book.json`'s `pdf` when present:
-  ```python
-  def _outputs(film: Path) -> tuple[Path, Path]:
-      manifest = film / "book" / "book.json"
-      if manifest.is_file():
-          try:
-              data = json.loads(manifest.read_text(encoding="utf-8"))
-              if isinstance(data, dict) and isinstance(data.get("pdf"), str):
-                  return film / "book" / data["pdf"], manifest
-          except (OSError, json.JSONDecodeError):
-              pass
-      return film / "book" / "book.pdf", manifest
-  ```
-- `tests/test_book.py`: update tests that manually create `book/book.pdf`/`book/book.json` to create the manifest `pdf` key and the slug path. Update `test_manifest_shape_and_repo_relative_paths` to assert `manifest["pdf"] == "test-film.pdf"` for the default `_valid_book` title. Update `_pdf(film)` indirectly through `_outputs`.
-- `tests/test_book.py`: add tests:
-  - `test_book_slug_normalises_and_falls_back`, parametrised: `("The Banking Job", "001-walter-dad", "the-banking-job")`, `("Café Noir!!", "001-walter-dad", "cafe-noir")`, `("银行", "001-walter-dad", "001-walter-dad")`, `("!!!", "001-walter-dad", "001-walter-dad")`, `("", "001-walter-dad", "001-walter-dad")`, `("A" * 80, "001-walter-dad", "a" * 60)`, and a 60-character-cut case `("A" * 59 + "-B", "fallback", "a" * 59)`; assert length is at most 60 and the result never ends with `-`.
-  - `test_book_film_writes_story_named_pdf_and_manifest`: `_valid_book(film, panels=("p1",))`, rewrite script with `title="The Banking Job"` and one `p1` scene, run `book_film(film)`; assert `film/"book"/"the-banking-job.pdf"` exists, `_manifest(film)["pdf"] == "the-banking-job.pdf"`, and `film/"book"/"book.pdf"` does not exist.
-  - `test_book_film_exists_uses_manifest_pdf`: run `book_film` once, capture PDF bytes, run again; assert `ok is True`, the PDF bytes are unchanged, and there is one `exists` row whose detail is `f"{pdf_name} and book.json already exist"` using the existing report-row accessor pattern from `_backend_rows`.
-  - `test_book_film_exists_requires_matching_pdf_name`: run once with default title, then `_write_script(film, [_scene(_panel("p1"))], title="Another Story")`, run again without `force`; assert no `exists` row, `another-story.pdf` exists, and `test-film.pdf` is gone.
-  - `test_book_film_force_rewrites_without_exists`: run once, run again with `force=True`; assert no `exists` row and `pdf` still points at the same file.
-  - `test_book_film_rebuilds_without_pdf_key`: run once, remove `pdf` from `book.json`, write it back, run without `force`; assert no `exists` row and `pdf` is restored.
-  - `test_book_film_rebuilds_when_manifest_pdf_missing`: run once, point `pdf` at `missing.pdf`, run without `force`; assert no `exists` row and the real slug PDF is rebuilt.
-  - `test_book_film_rebuilds_when_manifest_unreadable`: write invalid JSON to `book.json`, create `book/book.pdf`, run; assert no `exists` row, new slug PDF exists, and `book/book.pdf` is removed.
-  - `test_book_film_removes_legacy_and_previous_pdfs`: run once with `title="Old Title"`, create `book/book.pdf`, rewrite script with `title="New Title"`, run without `force`; assert `new-title.pdf` exists and both `old-title.pdf` and `book.pdf` are gone.
-  - `test_book_film_keeps_pdf_when_name_unchanged`: run once, run again with `force=True`; assert the same PDF path still exists and the manifest still names it.
-  - `test_book_film_unreadable_manifest_removes_only_legacy_pdf`: create `book/old.pdf` and invalid `book.json`, create `book/book.pdf`, run; assert `old.pdf` remains, `book.pdf` is removed, and the new slug PDF exists.
+- `vdlc/book.py`: add `import re` and `import unicodedata`. Add `def book_slug(title: str, fallback: str) -> str:` before `_read_script`. It must normalise with `unicodedata.normalize("NFKD", title)`, encode ASCII with `errors="ignore"`, decode back to `str`, lower-case, replace runs of `[^a-z0-9]+` with `"-"`, strip leading/trailing `"-"`, slice to `[:60]`, strip `"-"` again, and return `fallback` when the result is empty. Do not normalise `fallback`.
+- `vdlc/book.py`: in `book_film(film_path: str | Path, force: bool = False, allow_failed: bool = False) -> tuple[Report, bool]`, convert `film_path` to `Path`, keep the existing `_read_script` / `_read_checks` / `_build_pages` flow, and set `pdf_name = f"{book_slug(script['title'], film_path.name)}.pdf"`.
+- `vdlc/book.py`: read the existing `film_path / "book" / "book.json"` before deciding “exists”. Let `previous_pdf: str | None` be the manifest’s `pdf` only when the file parses as a JSON object and `pdf` is a non-empty string; otherwise `previous_pdf = None`. An unreadable manifest must not fail the run.
+- `vdlc/book.py`: replace the exists rule with: `if not force and previous_pdf is not None and (film_path / "book" / previous_pdf).is_file():` add an `ok` `Report` row with item `exists` and detail `f"{previous_pdf} and book.json already exist"`, then return `(report, True)` without writing either output.
+- `vdlc/book.py`: after building a book, write `book/<pdf_name>` instead of `book/book.pdf`; write `book.json` with the existing keys `film`, `title`, `logline`, `pages`, `backend` plus the new top-level string key `"pdf": pdf_name`.
+- `vdlc/book.py`: after writing the new PDF and manifest, build `stale = [film_path / "book" / "book.pdf"]`; if `previous_pdf` is not `None`, append `film_path / "book" / previous_pdf`. For each path where `path.name != pdf_name` and `path.is_file()`, call `path.unlink()`. This keeps the current PDF when the name is unchanged and removes legacy `book.pdf`.
+- `tests/test_book.py`: add `from vdlc.book import book_slug` and make `_outputs(film: Path) -> tuple[Path, Path]` non-raising: prefer a parsed `book.json["pdf"]`; otherwise compute `book_slug` from a parsed `script.json["title"]` and `film.name`; otherwise fall back to `film / "book" / "test-film.pdf"`. Return `(pdf_path, film / "book" / "book.json")`. Replace every hard-coded `book/book.pdf` path in this file with `_outputs(film)[0]`.
 
 **Definition of done:**
-- [ ] `tests/test_book.py::test_book_slug_normalises_and_falls_back` proves spec behaviours 1–6 with the parametrised cases above.
-- [ ] `tests/test_book.py::test_book_film_writes_story_named_pdf_and_manifest` proves behaviours 7 and 13–15 with real files under the `vault` fixture.
-- [ ] `tests/test_book.py::test_book_film_exists_uses_manifest_pdf` proves behaviour 8, including the exact `exists` row detail.
-- [ ] `tests/test_book.py::test_book_film_force_rewrites_without_exists` proves behaviour 9.
-- [ ] `tests/test_book.py::test_book_film_rebuilds_without_pdf_key`, `..._when_manifest_pdf_missing`, `..._when_manifest_unreadable` prove behaviours 10–12.
-- [ ] `tests/test_book.py::test_book_film_removes_legacy_and_previous_pdfs` and `..._unreadable_manifest_removes_only_legacy_pdf` prove behaviours 13–16.
-- [ ] No background process or server is started; every test uses the `vault` temporary repo, and PDF/manifest cleanup happens in the same fixture directory.
-- [ ] Existing `tests/test_book.py` tests that used the fixed `book/book.pdf` name still pass after the helper and fixture updates.
+- [ ] `tests/test_book.py`, test `test_book_slug_normalises_titles`: proves spec 1-5. Assert `book_slug("The Banking Job", "001-walter-dad") == "the-banking-job"`, `book_slug("Café Noir!!", "001-walter-dad") == "cafe-noir"`, `book_slug("瓦尔特", "001-walter-dad") == "001-walter-dad"`, `book_slug("", "001-walter-dad") == "001-walter-dad"`, and `book_slug("!!!", "001-walter-dad") == "001-walter-dad"`. Uses the `vault`-free `tmp_path` only through pytest; no teardown beyond pytest.
+- [ ] `tests/test_book.py`, test `test_book_slug_truncates_to_60_and_strips_trailing_hyphen`: proves spec 6. Assert `book_slug("a" * 80, "fallback") == "a" * 60`, and `book_slug("a" * 59 + " b", "fallback") == "a" * 59`; assert `len(slug) <= 60` and `not slug.endswith("-")`.
+- [ ] `tests/test_book.py`, test `test_book_film_writes_story_named_pdf_and_manifest_pdf`: proves spec 7. Call `_film(vault)`, `_valid_book(film, panels=("p1", "p2"))`, then `_write_script(film, [_scene(_panel("p1"), _panel("p2"))], title="The Banking Job")`. Call `book_film(film)`. Assert `(film / "book" / "the-banking-job.pdf").is_file()` and `_manifest(film)["pdf"] == "the-banking-job.pdf"`.
+- [ ] `tests/test_book.py`, test `test_book_film_exists_row_and_force_bypass`: proves spec 8-9. After the first write, call `book_film(film)` and assert `ok is True`, the report contains an `exists` row with detail `"the-banking-job.pdf and book.json already exist"`, and neither output changed. Then call `book_film(film, force=True)` and assert no `exists` row is present.
+- [ ] `tests/test_book.py`, test `test_book_film_rebuilds_manifest_without_pdf`: proves spec 10. After a first write, load `book.json`, delete `pdf`, write it back, call `book_film(film)` without `force`, and assert no `exists` row and `_manifest(film)["pdf"]` is present.
+- [ ] `tests/test_book.py`, test `test_book_film_rebuilds_when_named_pdf_missing`: proves spec 11. After a first write, unlink the PDF named by `book.json`, call `book_film(film)` without `force`, and assert no `exists` row and the named PDF exists again.
+- [ ] `tests/test_book.py`, test `test_book_film_rebuilds_when_manifest_unreadable`: proves spec 12. After a first write, overwrite `book.json` with `"{"`, call `book_film(film)` without `force`, and assert no `exists` row and `book.json` parses with a `pdf` key.
+- [ ] `tests/test_book.py`, test `test_book_film_removes_stale_pdfs`: proves spec 13-14. Write once with title `"Old Story"`, assert `book/old-story.pdf` exists; create a legacy `book/book.pdf`; rewrite the script with title `"New Story"`, call `book_film(film, force=True)`, and assert `book/new-story.pdf` exists, `book/old-story.pdf` does not, and `book/book.pdf` does not.
+- [ ] `tests/test_book.py`, test `test_book_film_keeps_same_pdf`: proves spec 15. Write once, record the PDF path and bytes, call `book_film(film, force=True)`, and assert the same PDF still exists and `book.json["pdf"]` is unchanged.
+- [ ] `tests/test_book.py`, test `test_book_film_unreadable_manifest_removes_only_legacy_book_pdf`: proves spec 16. Write once with title `"Old Story"`, confirm `book/old-story.pdf`; corrupt `book.json`; create `book/book.pdf`; rewrite the script with title `"New Story"`; call `book_film(film, force=True)`; assert `book/book.pdf` is gone, `book/old-story.pdf` remains, and `book/new-story.pdf` exists.
+- [ ] Any other observable check: all of the above use the `vault` tmp path and monkeypatch-free direct calls; no background threads or servers are started, so pytest’s `tmp_path` cleanup is the only teardown.
 
 **Verify:**
 ```bash
@@ -82,73 +49,31 @@ python -m pytest tests/test_book.py -v
 
 **Attempt budget:** 3 failed attempts, then stop and revise this plan instead of retrying.
 
-## Phase 2: Title page stacks from real text baselines
-
+## Phase 2: Title page fit and overflow warnings
 <!-- phase: 2 -->
 <!-- targets: vdlc/book.py, tests/test_book.py -->
-<!-- frozen: tests/test_readme.py, tests/test_workflow.py, .github/workflows/vdlc-github-book.yml, README.md -->
+<!-- frozen: tests/test_readme.py, tests/test_workflow.py, tests/conftest.py, .github/workflows/vdlc-github-book.yml, README.md -->
 
-**Goal:** The title page has no fixed-height draft line; title, logline and draft line are stacked from the returned `_draw_text` baselines.
+**Goal:** A long title and a three-line logline stay above the bottom margin with the draft line below them, and text that goes lower becomes a warning row without failing the book run.
 
 **Changes:**
-- `vdlc/book.py`: change the signature to:
-  ```python
-  def _write_pdf(
-      title: str,
-      logline: str,
-      manifest: dict[str, Any],
-      film_path: Path,
-  ) -> tuple[bytes, list[str]]:
-  ```
-  In this phase return `(pdf_bytes, [])`; overflow is added in Phase 3.
-- `vdlc/book.py`: replace the title-page drawing with:
-  ```python
-  width, height = A5
-  title_bottom = _draw_text(
-      c, title, margin, height - 120,
-      font_size=24, leading=28, max_width=text_width,
-  )
-  logline_y = title_bottom + 28 - 10
-  logline_bottom = _draw_text(
-      c, logline, margin, logline_y,
-      font_size=12, leading=15, max_width=text_width,
-  )
-  draft_y = logline_bottom + 15 - 12
-  if manifest.get("backend") != "gemini":
-      _draw_text(
-          c, "Sketch draft: pictures are the notebook sketches",
-          margin, draft_y, font_size=11, leading=14, max_width=text_width,
-      )
-  ```
-  The `+ 28` and `+ 15` restore the last line baseline because `_draw_text` returns the y one leading below the last drawn line. Remove the old fixed `height - 180` draft-line call.
-- `vdlc/book.py`: in `book_film`, unpack `pdf_bytes, _overflow = _write_pdf(...)`; ignore `_overflow` in this phase.
-- `tests/test_book.py`: add a local helper:
-  ```python
-  def _draw_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
-      calls: list[dict[str, object]] = []
-      import vdlc.book as book_module
-      original = book_module._draw_text
-      def recording(c, text, x, y, font_size=11, *args, **kwargs):
-          calls.append({
-              "text": text, "x": x, "y": y,
-              "font_size": font_size,
-              "leading": kwargs.get("leading", 14),
-          })
-          return original(c, text, x, y, font_size=font_size, *args, **kwargs)
-      monkeypatch.setattr(book_module, "_draw_text", recording)
-      return calls
-  ```
-- `tests/test_book.py`: update any assertion that pins the draft line at `A5[1] - 180` to `A5[1] - 142` for a one-line title and one-line logline; keep the gemini test asserting no draft-line call.
-- `tests/test_book.py`: add `test_title_page_wraps_title_and_stacks_logline_and_draft` using `_draw_calls(monkeypatch)`, `_film(vault)`, `manifest = {"backend": "sketch", "pages": []}`, `title = "A" * 120`, and a logline that `book._wrap(logline, book._font_for(logline), 12, text_width)` reports as at least three lines. Assert:
-  - the first recorded call is the title at `y == A5[1] - 120`, `font_size == 24`, and `len(book._wrap(title, book._font_for(title), 24, text_width)) > 1`;
-  - the logline call starts at `last_title_y - 10`, where `last_title_y = (A5[1] - 120) - (len(title_lines) - 1) * 28`;
-  - the draft call text is `Sketch draft: pictures are the notebook sketches` and starts at `last_logline_y - 12`, where `last_logline_y = logline_y - (len(logline_lines) - 1) * 15`;
-  - every computed title, logline and draft baseline is `>= 36` (`margin`).
+- `vdlc/book.py`: change the signature to `def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Path) -> tuple[bytes, list[str]]:`. Keep `A5`, `margin = 36`, and `text_width = width - 2 * margin`.
+- `vdlc/book.py`: replace the title-page fixed draws with measured calls. Let `title_bottom = _draw_text(c, title, margin, height - 120, font_size=24, max_width=text_width, leading=28)`; the last title baseline is `title_bottom + 28`. Let `logline_y = (title_bottom + 28) - 10`; call `logline_bottom = _draw_text(c, logline, margin, logline_y, font_size=12, max_width=text_width, leading=15)`; the last logline baseline is `logline_bottom + 15`. When `manifest.get("backend") != "gemini"`, call `draft_bottom = _draw_text(c, "Sketch draft: pictures are the notebook sketches", margin, (logline_bottom + 15) - 12, font_size=11, max_width=text_width)`; the draft-line baseline is the passed `y`, and its last baseline is `draft_bottom + 14`. When the backend is `"gemini"`, draw no draft line. Do not draw any title-page text at a fixed `height - 150` or `height - 180`.
+- `vdlc/book.py`: start `overflow: list[str] = []`. On the title page, append `"title"` once if `title_bottom + 28 < margin` or `logline_bottom + 15 < margin` or, when the draft line was drawn, `draft_bottom + 14 < margin`.
+- `vdlc/book.py`: keep picture fitting unchanged and do not count the fitted image as overflow. On each panel page, track `page_overflow = False`. After the narration `_draw_text(..., font_size=11, max_width=text_width, leading=14)` call, set `page_overflow = True` when `narration_bottom + 14 < margin`. After each dialogue `_draw_text(c, f"{item['speaker']}: {item['line']}", margin, y, font_size=11, max_width=text_width, leading=14)` call, set `page_overflow = True` when `dialogue_bottom + 14 < margin`. After each gloss `_draw_text(..., font_size=10, italic=True, max_width=text_width - 12)` call, set `page_overflow = True` when `gloss_bottom + 14 < margin`. Append `page["panel"]` to `overflow` once when `page_overflow` is true.
+- `vdlc/book.py`: at the end of `_write_pdf`, return `(buffer.getvalue(), overflow)`.
+- `vdlc/book.py`: in `book_film`, unpack `pdf_bytes, overflow = _write_pdf(title, logline, manifest, film_path)`. After writing the PDF and manifest, for each `label` in `overflow`, add one `warn` row using the existing `Report` warn-row API: item `"title page layout"` when `label == "title"`, otherwise `f"panel {label} layout"`; detail exactly `"text runs past the bottom margin"`. Warnings must not change the returned success boolean or the CLI exit code.
+- `tests/test_book.py`: update `test_manifest_backend_sketch_and_draft_line` so it no longer asserts `y == A5[1] - 180`; instead assert the recorded draft call starts at `last_logline_baseline - 12`.
 
 **Definition of done:**
-- [ ] `tests/test_book.py::test_title_page_wraps_title_and_stacks_logline_and_draft` proves behaviours 17–20 and the 120-character/three-line part of behaviour 22, using `_draw_calls` and `_wrap` and no real PDF viewer.
-- [ ] The existing gemini draft-line test still proves behaviour 21: `manifest["backend"] == "gemini"` produces no `Sketch draft:` `_draw_text` call.
-- [ ] Existing `tests/test_book.py` PDF page-count and text tests still pass with the new `_write_pdf` return tuple.
+- [ ] `tests/test_book.py`, test `test_title_page_wraps_title_and_stacks_logline_and_draft_line`: proves spec 17-20. Record `_draw_text` calls with the existing `_record_draw_text` style; assert the title call uses `font_size == 24`, `y == A5[1] - 120`, `leading == 28`, and `max_width == A5[0] - 72`; compute `last_title = (A5[1] - 120) - 28 * (len(_wrap(title, _font_for(title), 24, A5[0] - 72)) - 1)` and assert the logline call `y == last_title - 10`; compute `last_logline` from `_wrap(logline, _font_for(logline), 12, A5[0] - 72)` and assert the draft call `y == last_logline - 12`. No server or thread teardown.
+- [ ] `tests/test_book.py`, test `test_title_page_gemini_has_no_draft_line`: proves spec 21. Use a manifest with `backend: "gemini"` and assert no recorded `_draw_text` call has text `"Sketch draft: pictures are the notebook sketches"`.
+- [ ] `tests/test_book.py`, test `test_long_title_and_three_line_logline_fit_above_margin`: proves spec 22. Call `_write_pdf` directly with a 120-character title, a three-line logline, backend `"sketch"`, and an empty `pages` list; assert `"title" not in overflow` and every recorded title/logline/draft baseline is `>= margin`.
+- [ ] `tests/test_book.py`, test `test_overflow_marks_title_page_when_text_below_margin`: proves spec 23. Call `_write_pdf` directly with a very long title such as `"word " * 500`, and assert `"title" in overflow`.
+- [ ] `tests/test_book.py`, test `test_overflow_marks_panel_when_dialogue_below_margin`: proves spec 24. Build a manifest with one page `{"panel": "p1", ...}` containing many dialogue items; call `_write_pdf` directly and assert `"p1" in overflow`. The fitted picture path may be absent; the check must be text-only.
+- [ ] `tests/test_book.py`, test `test_no_overflow_for_short_panel`: proves spec 25. Build a manifest with one short panel page and assert `"p1" not in overflow`.
+- [ ] `tests/test_book.py`, test `test_book_film_adds_layout_warn_rows_without_changing_exit_code`: proves spec 26-28. Monkeypatch `vdlc.book._write_pdf` to return `(b"%PDF-1.4\n", ["title", "p1"])`, call `book_film` on a valid film, and assert `ok is True`; assert the report contains `warn` rows with items `"title page layout"` and `"panel p1 layout"`, each detail `"text runs past the bottom margin"`. Monkeypatch is auto-undone by pytest.
+- [ ] Any other observable check: `tests/test_book.py` still calls `book_film` directly and through `main`, so the CLI exit-code tests remain the observable command path; no background process is started.
 
 **Verify:**
 ```bash
@@ -157,120 +82,49 @@ python -m pytest tests/test_book.py -v
 
 **Attempt budget:** 3 failed attempts, then stop and revise this plan instead of retrying.
 
-## Phase 3: Bottom-margin overflow warnings
-
+## Phase 3: Workflow artifact, PR body, and README
 <!-- phase: 3 -->
-<!-- targets: vdlc/book.py, tests/test_book.py -->
-<!-- frozen: tests/test_readme.py, tests/test_workflow.py, .github/workflows/vdlc-github-book.yml, README.md -->
-
-**Goal:** `_write_pdf` reports below-margin text page labels, and `book_film` turns each label into one non-fatal warning row.
-
-**Changes:**
-- `vdlc/book.py`: in `_write_pdf`, initialise `overflow: list[str] = []` before drawing pages, with a local helper:
-  ```python
-  def note(label: str, bottom: float, leading: float) -> None:
-      if bottom + leading < margin and label not in overflow:
-          overflow.append(label)
-  ```
-- `vdlc/book.py`: call `note("title", title_bottom, 28)` after the title, `note("title", logline_bottom, 15)` after the logline, and `note("title", draft_bottom, 14)` after the draft line (only when the draft line is drawn). Use `draft_bottom = _draw_text(...)` for the draft call.
-- `vdlc/book.py`: in the panel-page loop, keep the existing picture/narration/dialogue/gloss order. Capture each `_draw_text` return as `bottom` and call `note(str(page["panel"]), bottom, leading)` with `leading=14` for narration and dialogue and `leading=12` for the gloss. Do not add a label twice for the same panel.
-- `vdlc/book.py`: return `(buf.getvalue(), overflow)` from `_write_pdf`.
-- `vdlc/book.py`: in `book_film`, change to `pdf_bytes, overflow = _write_pdf(...)`. After writing the PDF and manifest, and before returning, loop:
-  ```python
-  for label in overflow:
-      item = "title page layout" if label == "title" else f"panel {label} layout"
-      report.warn(item, "text runs past the bottom margin")
-  ```
-  Warnings must not change `allow_failed` handling or the final success boolean.
-- `tests/test_book.py`: add `test_write_pdf_returns_title_and_panel_overflow`, which builds a film with `_valid_book(film, panels=("p1",))`, rewrites the script with a 200-character title, a very long logline and many long `p1` dialogue lines, calls `book_film(film)`, reads `_manifest(film)`, then calls `book._write_pdf(manifest["title"], manifest["logline"], manifest, film)` and asserts `"title" in overflow` and `"p1" in overflow`.
-- `tests/test_book.py`: add `test_title_page_overflow_warns_without_failing`, which runs `book_film` with the same oversized title/logline; assert `ok is True`, there is exactly one row with item `title page layout`, its status is `warn`, and its detail is `text runs past the bottom margin`.
-- `tests/test_book.py`: add `test_panel_overflow_warns_per_panel`, using `_valid_book(film, panels=("p1", "p2"))`, a script with long dialogue for both panels, and `book_film`; assert there is one `panel p1 layout` row and one `panel p2 layout` row, both `warn` with detail `text runs past the bottom margin`, and `ok is True`.
-- `tests/test_book.py`: add `test_panel_text_above_margin_has_no_layout_warn`, using `_valid_book` and `book_film`; assert no row item ends with ` layout`.
-- `tests/test_book.py`: add `test_title_page_120_chars_and_three_line_logline_has_no_overflow`, calling `book._write_pdf` directly with `title = "A" * 120`, a logline whose `_wrap` length is exactly 3, and `manifest = {"backend": "sketch", "pages": []}`; assert `"title" not in overflow`.
-
-**Definition of done:**
-- [ ] `tests/test_book.py::test_write_pdf_returns_title_and_panel_overflow` proves behaviours 23 and 24 directly from the returned `overflow` list.
-- [ ] `tests/test_book.py::test_title_page_120_chars_and_three_line_logline_has_no_overflow` proves behaviour 22.
-- [ ] `tests/test_book.py::test_panel_text_above_margin_has_no_layout_warn` proves behaviour 25.
-- [ ] `tests/test_book.py::test_title_page_overflow_warns_without_failing` proves behaviour 26 and that the exit code is unchanged.
-- [ ] `tests/test_book.py::test_panel_overflow_warns_per_panel` proves behaviours 27 and 28, including one row per overflow entry.
-- [ ] All report-row assertions use the same existing row accessor pattern already used by `_backend_rows`; no `vdlc/report.py` change is made.
-
-**Verify:**
-```bash
-python -m pytest tests/test_book.py -v
-```
-
-**Attempt budget:** 3 failed attempts, then stop and revise this plan instead of retrying.
-
-## Phase 4: Workflow artifact, PR body and README
-
-<!-- phase: 4 -->
 <!-- targets: .github/workflows/vdlc-github-book.yml, README.md, tests/test_workflow.py, tests/test_readme.py -->
-<!-- frozen: vdlc/book.py, tests/test_book.py -->
+<!-- frozen: vdlc/book.py, tests/test_book.py, tests/conftest.py, requirements.txt -->
 
-**Goal:** The PR job uploads `book/*.pdf` and names the manifest's `pdf` in the PR body, and README's `## Outputs` lists the story-named PDF.
+**Goal:** The book workflow uploads every slugged book PDF, the pull request body names the PDF recorded in `book.json`, and the README output list uses the story-named path.
 
 **Changes:**
-- `.github/workflows/vdlc-github-book.yml`: in the `pull-request` job, change the `book-pdf` upload path to exactly:
-  ```yaml
-  path: films/${{ needs.resolve.outputs.film }}/book/*.pdf
-  ```
-- `.github/workflows/vdlc-github-book.yml`: add a step before the `gh pr create` step:
-  ```yaml
-  - name: Read book PDF name
-    id: book-file
-    run: |
-      python - <<'PY'
-      import json, os
-      from pathlib import Path
-      film = os.environ["FILM"]
-      manifest = json.loads(Path(f"films/{film}/book/book.json").read_text(encoding="utf-8"))
-      pdf = manifest["pdf"]
-      with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
-          fh.write(f"pdf={pdf}\n")
-      PY
-    env:
-      FILM: ${{ needs.resolve.outputs.film }}
-  ```
-- `.github/workflows/vdlc-github-book.yml`: in the existing `gh pr create` body, replace the literal `book.pdf` with `${{ steps.book-file.outputs.pdf }}`. Keep the rest of the body unchanged.
-- `README.md`: in `## Outputs`, replace the bullet `films/<film>/book/book.pdf` with `films/<film>/book/<story-name>.pdf`; leave the other output bullets unchanged.
-- `tests/test_workflow.py`: update `test_final_job_opens_pr_and_uploads_artifact` to assert the artifact path is `films/${{ needs.resolve.outputs.film }}/book/*.pdf`.
-- `tests/test_workflow.py`: add `test_final_pr_body_uses_book_json_pdf`, using `_job("pull-request")`, `step_by_id(job, "book-file")`, and `_pr_create_run()`; assert the `book-file` step's `run` reads `book.json` and `manifest["pdf"]`, the PR create run contains `${{ steps.book-file.outputs.pdf }}`, and it does not contain `book.pdf`.
-- `tests/test_readme.py`: update `test_outputs_lists_committed_and_excluded` to require `` `films/<film>/book/<story-name>.pdf` `` in `## Outputs` and to assert `` `films/<film>/book/book.pdf` `` is absent from that section.
+- `.github/workflows/vdlc-github-book.yml`: in the `pull-request` job, change the `book-pdf` upload step’s `with.path` from `films/${{ needs.resolve.outputs.film }}/book/book.pdf` to `films/${{ needs.resolve.outputs.film }}/book/*.pdf`.
+- `.github/workflows/vdlc-github-book.yml`: in the `pull-request` job, ensure the checked-out ref is `vdlc/${{ needs.resolve.outputs.film }}` before reading the manifest. Add a step before PR-body construction only if that checkout is absent:
+  `- id: book_manifest` with `run: |`, `PDF=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["pdf"])' "films/${{ needs.resolve.outputs.film }}/book/book.json")`, and `echo "pdf=$PDF" >> "$GITHUB_OUTPUT"`.
+- `.github/workflows/vdlc-github-book.yml`: replace the literal `book.pdf` in the pull-request body with `${{ steps.book_manifest.outputs.pdf }}`. Where the body names the full path, write `films/${{ needs.resolve.outputs.film }}/book/${{ steps.book_manifest.outputs.pdf }}`.
+- `README.md`: in `## Outputs`, change the bullet `- films/<film>/book/book.pdf: the book.` to `- films/<film>/book/<story-name>.pdf: the book, named from the script title.` Keep the other bullets unchanged.
+- `tests/test_workflow.py`: update `test_final_job_opens_pr_and_uploads_artifact` to assert the `book-pdf` artifact step’s path is exactly `films/${{ needs.resolve.outputs.film }}/book/*.pdf`. Add or extend a body assertion to assert the PR job reads `book.json`’s `pdf` and that the body contains `${{ steps.book_manifest.outputs.pdf }}` and not the literal `book.pdf`. Update `test_final_pr_title_and_body_for_sketch_backend` only where it currently pins `book.pdf`.
+- `tests/test_readme.py`: in `test_outputs_lists_committed_and_excluded`, replace the expected `films/<film>/book/book.pdf` path with `films/<film>/book/<story-name>.pdf`; assert the new path is present and the old `films/<film>/book/book.pdf` path is absent.
 
 **Definition of done:**
-- [ ] `tests/test_workflow.py::test_final_job_opens_pr_and_uploads_artifact` proves behaviour 29.
-- [ ] `tests/test_workflow.py::test_final_pr_body_uses_book_json_pdf` proves behaviour 30 through the real workflow job/step lookup and `_pr_create_run()`.
-- [ ] `tests/test_readme.py::test_outputs_lists_committed_and_excluded` proves behaviour 31 and rejects the old `book.pdf` output bullet.
-- [ ] `python -m pytest -q` passes, proving behaviour 32 and that the existing suite still passes after the earlier phase test updates.
+- [ ] `tests/test_workflow.py`, test `test_final_job_opens_pr_and_uploads_artifact`: proves spec 29. Parse the workflow with `load_workflow()` and `jobs_by_name()`; locate the `book-pdf` artifact upload step; assert `with.path == "films/${{ needs.resolve.outputs.film }}/book/*.pdf"`.
+- [ ] `tests/test_workflow.py`, test `test_pr_body_names_manifest_pdf`: proves spec 30. Parse the `pull-request` job; assert its runs include `book.json`, `steps.book_manifest.outputs.pdf`, and do not contain the literal `book.pdf` as the book name. If `_pr_create_run()` returns the body step, assert the returned `run` text contains the output expression.
+- [ ] `tests/test_workflow.py`, update `test_final_pr_title_and_body_for_sketch_backend`: re-run the existing simulated PR-body assertion and replace any old `book.pdf` expectation with the `book_manifest` output expression or the resolved `the-banking-job.pdf` value where the simulation substitutes it.
+- [ ] `tests/test_readme.py`, test `test_outputs_lists_committed_and_excluded`: proves spec 31. Assert `` `films/<film>/book/<story-name>.pdf` `` is in the `## Outputs` section and `` `films/<film>/book/book.pdf` `` is not.
+- [ ] Any other observable check: the workflow YAML is read directly by `tests/test_workflow.py`; no GitHub run, server, network, or secret is needed.
 
 **Verify:**
 ```bash
-python -m pytest tests/test_book.py tests/test_readme.py tests/test_workflow.py -v
-python -m pytest -q
+python -m pytest tests/test_workflow.py tests/test_readme.py -v
 ```
 
 **Attempt budget:** 3 failed attempts, then stop and revise this plan instead of retrying.
 
 ## Risks
-
-- Slug normalisation mistakes can leave empty or trailing-hyphen slugs, or return the wrong fallback for Han-only titles; Phase 1's `test_book_slug_normalises_and_falls_back` catches this.
-- The "exists" rule can skip a title rename if it checks only whether any manifest PDF exists; Phase 1's `test_book_film_exists_requires_matching_pdf_name` and stale-PDF tests catch that.
-- Stale cleanup can delete the newly written PDF when names match; Phase 1's `test_book_film_keeps_pdf_when_name_unchanged` catches it.
-- `_write_pdf` returning a tuple can break callers; Phase 2's full `tests/test_book.py` run catches unpacking errors.
-- Using the wrong `_draw_text` return interpretation can place the logline 28 pt instead of 10 pt below the title, or overprint the draft line; Phase 2's recorded-baseline test catches this.
-- Overflow detection can produce false positives because `_draw_text` returns the y below the last line; Phase 3's exact title/panel warn tests and the 120-character/three-line no-overflow test catch this.
-- Warnings accidentally flipping success to failure would break the exit-code contract; Phase 3 asserts `ok is True` with warn rows.
-- Workflow body expressions can be quoted so GitHub does not substitute `pdf`; Phase 4's `test_final_pr_body_uses_book_json_pdf` catches a missing `${{ steps.book-file.outputs.pdf }}`.
-- README and workflow tests still pinning `book.pdf` would fail after the change; Phase 4 updates both in the same phase.
+- The new slugged filename breaks any test or helper still hard-coding `book/book.pdf`; Phase 1’s `tests/test_book.py` run catches this before later phases.
+- The exists rule can skip a rebuild when the manifest is valid but the title changed; this is intentional per spec 8, and Phase 1’s exists/force tests pin it.
+- Cleanup can delete the newly written PDF if `previous_pdf` is mishandled; Phase 1’s stale-PDF and same-PDF tests catch this.
+- Changing `_write_pdf` to return a tuple breaks `book_film` or tests expecting bytes; Phase 2’s `tests/test_book.py` run catches this.
+- Overflow false positives from pictures would be wrong; Phase 2’s short-panel and title-page tests prove only text is measured.
+- The PR job may already check out a different ref, making `book.json` absent at body construction; Phase 3’s workflow tests catch the YAML shape, and the plan adds the `vdlc/<film>` checkout if it is missing.
+- README and workflow tests can drift from the code’s actual slug field; Phase 3’s `tests/test_readme.py` and `tests/test_workflow.py` run catches the pinned paths.
 
 ## Open questions
-
-- Whether a picture that extends below `margin` counts as overflow is unresolved; assumption: only text is measured (title, logline, draft line, narration, dialogue, gloss), not the fitted image.
-- How the PR body obtains the slug is unresolved; assumption: it reads `book.json`'s `pdf` from the checked-out film folder, so no new workflow output is needed.
-- What happens when the previous `book.json` is unreadable while deciding what to delete is unresolved; assumption: an unreadable manifest names no PDF, so only `book/book.pdf` is a cleanup candidate besides the newly written file.
-- The supplied facts do not spell out the `Report` row container or warning method; assumption: use the existing `report.ok(...)`/`report.warn(...)` methods and the same row accessor already used by `_backend_rows`, without changing `vdlc/report.py`.
+- The design does not say whether a picture that extends below the margin counts as overflow. Assumption: only text is measured: title, logline, draft line, narration, dialogue and gloss, not the fitted image.
+- The design does not say how the PR body gets the slug. Assumption: the `pull-request` job checks out `vdlc/<film>` and reads `book.json`’s `pdf`; Phase 3 adds that checkout if the existing job does not already have it.
+- The design does not say what happens when the previous `book.json` is unreadable while deciding what to delete. Assumption: an unreadable manifest is treated as naming no PDF, so only `book/book.pdf` is a candidate for removal.
 
 ## Hand back
 When every phase is built and its Verify block passes:

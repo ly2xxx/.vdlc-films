@@ -16,7 +16,7 @@ name: VDLC Picture Book
 # A content repository calls it with a thin caller workflow:
 #   jobs:
 #     book:
-#       uses: ly2xxx/.github-film/.github/workflows/vdlc-github-book.yml@main
+#       uses: ly2xxx/.vdlc-films/.github/workflows/vdlc-github-book.yml@main
 #       with: { film: ..., engine_ref: main }
 #       secrets: inherit
 # Every setting below is then made on the content repository, not on the engine.
@@ -79,7 +79,7 @@ on:
       engine_repository:
         description: "Repository that holds the vdlc engine (the vdlc Python package)"
         required: false
-        default: ly2xxx/.github-film
+        default: ly2xxx/.vdlc-films
         type: string
       engine_ref:
         description: "Branch, tag or SHA of the engine to run; keep it equal to the @ref in uses:"
@@ -239,7 +239,7 @@ jobs:
       - name: Check out the vdlc engine
         uses: actions/checkout@v4
         with:
-          repository: ${{ inputs.engine_repository || 'ly2xxx/.github-film' }}
+          repository: ${{ inputs.engine_repository || 'ly2xxx/.vdlc-films' }}
           ref: ${{ inputs.engine_ref || 'main' }}
           path: .vdlc-engine
       - name: Install dependencies
@@ -302,7 +302,7 @@ jobs:
       - name: Check out the vdlc engine
         uses: actions/checkout@v4
         with:
-          repository: ${{ inputs.engine_repository || 'ly2xxx/.github-film' }}
+          repository: ${{ inputs.engine_repository || 'ly2xxx/.vdlc-films' }}
           ref: ${{ inputs.engine_ref || 'main' }}
           path: .vdlc-engine
       - name: Install dependencies
@@ -367,7 +367,7 @@ jobs:
       - name: Check out the vdlc engine
         uses: actions/checkout@v4
         with:
-          repository: ${{ inputs.engine_repository || 'ly2xxx/.github-film' }}
+          repository: ${{ inputs.engine_repository || 'ly2xxx/.vdlc-films' }}
           ref: ${{ inputs.engine_ref || 'main' }}
           path: .vdlc-engine
       - name: Install dependencies
@@ -432,7 +432,7 @@ jobs:
       - name: Check out the vdlc engine
         uses: actions/checkout@v4
         with:
-          repository: ${{ inputs.engine_repository || 'ly2xxx/.github-film' }}
+          repository: ${{ inputs.engine_repository || 'ly2xxx/.vdlc-films' }}
           ref: ${{ inputs.engine_ref || 'main' }}
           path: .vdlc-engine
       - name: Install dependencies
@@ -495,7 +495,7 @@ jobs:
       - name: Check out the vdlc engine
         uses: actions/checkout@v4
         with:
-          repository: ${{ inputs.engine_repository || 'ly2xxx/.github-film' }}
+          repository: ${{ inputs.engine_repository || 'ly2xxx/.vdlc-films' }}
           ref: ${{ inputs.engine_ref || 'main' }}
           path: .vdlc-engine
       - name: Install dependencies

@@ -268,7 +268,7 @@ def test_existing_suite_unchanged():
         assert line in requirements
     text = WORKFLOW.read_text(encoding="utf-8")
     assert "sdlc.yml" not in text
-    # The engine lives in ly2xxx/.github-film; nothing may point at the sdlc repo ly2xxx/.github.
+    # The engine lives in ly2xxx/.vdlc-films; nothing may point at the sdlc repo ly2xxx/.github.
     assert not re.search(r"ly2xxx/\.github(?![-\w])", text)
 
 
@@ -474,7 +474,7 @@ def test_workflow_call_trigger_for_content_repos():
     inputs = call["inputs"]
     assert set(inputs) == {"film", "start", "force", "image_backend", "engine_repository", "engine_ref"}
     assert inputs["film"]["required"] is False
-    assert inputs["engine_repository"]["default"] == "ly2xxx/.github-film"
+    assert inputs["engine_repository"]["default"] == "ly2xxx/.vdlc-films"
     assert inputs["engine_ref"]["default"] == "main"
     assert set(call["secrets"]) == {"OLLAMA_API_KEY", "GEMINI_API_KEY"}
     assert not any(secret["required"] for secret in call["secrets"].values())
@@ -489,7 +489,7 @@ def test_stages_run_the_checked_out_engine():
         assert "repository" not in checkouts[0]["with"]
         engine = checkouts[1]["with"]
         assert engine["path"] == ".vdlc-engine"
-        assert engine["repository"] == "${{ inputs.engine_repository || 'ly2xxx/.github-film' }}"
+        assert engine["repository"] == "${{ inputs.engine_repository || 'ly2xxx/.vdlc-films' }}"
         assert engine["ref"] == "${{ inputs.engine_ref || 'main' }}"
         run = next(step for step in steps if f"python -m vdlc {command}" in step.get("run", ""))
         assert run["env"]["PYTHONPATH"] == "${{ github.workspace }}/.vdlc-engine"
@@ -509,7 +509,7 @@ def test_caller_template_calls_the_engine():
     assert set(on) == {"workflow_dispatch", "issues"}
     assert on["workflow_dispatch"]["inputs"] == triggers(load_workflow())["workflow_dispatch"]["inputs"]
     job = template["jobs"]["book"]
-    assert job["uses"] == "ly2xxx/.github-film/.github/workflows/vdlc-github-book.yml@main"
+    assert job["uses"] == "ly2xxx/.vdlc-films/.github/workflows/vdlc-github-book.yml@main"
     assert job["with"]["engine_ref"] == "main"
     assert job["secrets"] == "inherit"
     assert template["permissions"] == {"contents": "write", "pull-requests": "write"}

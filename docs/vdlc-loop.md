@@ -96,6 +96,14 @@ Read from the code on Dec 21, 2026 (main at 5fb22e7). Use these exactly.
   `question` is its line. CLI `questions`. Job `book` has step
   "Write author questions" (`id: questions`); "Open pull request" adds the
   open-question count. README **Author questions** paragraph. 427 tests.
+- Piece 2 (PR 133, feature 019): `vdlc/answers.py` with
+  `answers_film(film_path, post_json=None)`; title, guess (`yes`/`keep`/
+  `correct`, or checked Ollama changes, one retry) and note answers (only
+  `scenes/*.md`, found by `File:` or `Scene:`); applied questions get
+  `Status: applied`. `scene_prompt` adds `Author notes (follow them):` when a
+  scene has that section. CLI `answers`. Job `script` runs step "Apply author
+  answers" (`id: answers`) and forces the script when scenes or the canvas
+  changed. README **Answering questions** paragraph. 469 tests.
 
 ## Piece 1: Author questions file
 

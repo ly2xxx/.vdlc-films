@@ -2,7 +2,7 @@
 
 The engine of the vdlc (video lifecycle) project: the `vdlc` Python package, its
 tests and the **VDLC Picture Book** workflow. It turns a hand-drawn storyboard
-into a readable picture book, `book.pdf`, plus a manifest, `book.json`, for the
+into a readable picture book, `<story-name>.pdf`, plus a manifest, `book.json`, for the
 later video stage. The films themselves (cards, sketches, canvases and books)
 live in a separate content repository, such as `ly2xxx/yang_film_studio`, which
 calls this workflow. It is kept separate from the sdlc repos: it calls nothing in
@@ -131,7 +131,7 @@ brings them into `main`:
   backend.
 - `films/<film>/book/pictures/<panel>.jpg`: one JPEG per panel.
 - `films/<film>/book/book.json`: the manifest for the video stage.
-- `films/<film>/book/book.pdf`: the book.
+- `films/<film>/book/<story-name>.pdf`: the book.
 - `cards/refs/*.jpg`: reference sheets (Gemini runs only); the cards'
   `face_refs` / `refs` point at them.
 - `films/<film>/story.canvas`, `scenes/*.md` and `sketches/*.jpg` when the

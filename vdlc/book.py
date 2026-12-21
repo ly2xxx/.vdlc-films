@@ -1,7 +1,9 @@
-"""Build book/book.pdf and book/book.json for a film."""
+"""Build book/<story-name>.pdf and book/book.json for a film."""
 
 import io
 import json
+import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +19,16 @@ from vdlc.report import Report
 from vdlc.script import has_han
 
 DIALOGUE_KEYS = {"speaker", "line", "gloss"}
+
+
+def book_slug(title: str, fallback: str) -> str:
+    ascii_title = (
+        unicodedata.normalize("NFKD", title)
+        .encode("ascii", "ignore")
+        .decode("ascii")
+    )
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_title.lower()).strip("-")
+    return slug[:60].strip("-") or fallback
 
 
 class BookInputError(ValueError):
@@ -191,21 +203,33 @@ def _draw_text(
     return y
 
 
-def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Path) -> bytes:
+def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Path) -> tuple[bytes, list[str]]:
     pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=A5, pageCompression=0)
     width, height = A5
     margin = 36
     text_width = width - 2 * margin
-    c.setFont(_font_for(title), 24)
-    c.drawString(margin, height - 120, title)
-    _draw_text(c, logline, margin, height - 150, font_size=12, max_width=text_width, leading=15)
+    overflow: list[str] = []
+
+    def draw_checked(page_label: str, text: str, x: float, y: float, font_size: float = 11,
+                     italic: bool = False, leading: float = 14, max_width: float = text_width) -> float:
+        y_after = _draw_text(c, text, x, y, font_size=font_size, italic=italic, max_width=max_width,
+                             leading=leading)
+        # _draw_text returns one leading below its last baseline.
+        if y_after + leading < margin and page_label not in overflow:
+            overflow.append(page_label)
+        return y_after
+
+    # Each block starts below the y the previous block returned, never at a fixed height.
+    y = draw_checked("title", title, margin, height - 120, font_size=24, leading=28)
+    y = draw_checked("title", logline, margin, y - 10, font_size=12, leading=15)
     if manifest.get("backend", "gemini") != "gemini":
-        _draw_text(c, "Sketch draft: pictures are the notebook sketches", margin, height - 180, 11,
-                   max_width=text_width)
+        draw_checked("title", "Sketch draft: pictures are the notebook sketches", margin, y - 12,
+                     font_size=11, leading=14)
     c.showPage()
     for page in manifest["pages"]:
+        label = str(page["panel"])
         picture_path = film_path / "book" / "pictures" / f"{page['panel']}.jpg"
         y = height - margin
         if picture_path.is_file():
@@ -215,31 +239,51 @@ def _write_pdf(title: str, logline: str, manifest: dict[str, Any], film_path: Pa
             c.drawImage(img, (width - draw_w) / 2, y - draw_h, width=draw_w, height=draw_h,
                         preserveAspectRatio=True, mask="auto")
             y = y - draw_h - 18
-        y = _draw_text(c, page["narration"], margin, y, font_size=11, max_width=text_width, leading=14)
+        y = draw_checked(label, page["narration"], margin, y, font_size=11, leading=14)
         y -= 4
         for item in page["dialogue"]:
             speaker = item.get("speaker", "")
             line = item.get("line", "")
             gloss = item.get("gloss", "")
-            y = _draw_text(c, f"{speaker}: {line}", margin, y, font_size=11, max_width=text_width, leading=14)
+            y = draw_checked(label, f"{speaker}: {line}", margin, y, font_size=11, leading=14)
             if gloss:
-                y = _draw_text(c, gloss, margin + 12, y, font_size=10, italic=True,
-                               max_width=text_width - 12, leading=13)
+                y = draw_checked(label, gloss, margin + 12, y, font_size=10, italic=True, leading=13,
+                                 max_width=text_width - 12)
         c.showPage()
     c.save()
-    return buffer.getvalue()
+    return buffer.getvalue(), overflow
+
+
+def _previous_pdf_name(json_path: Path) -> str | None:
+    """The PDF file name the existing book.json names, or None when it names none."""
+    if not json_path.is_file():
+        return None
+    try:
+        previous = json.loads(json_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(previous, dict):
+        return None
+    name = previous.get("pdf")
+    # Only a plain PDF file name inside book/ counts: never a path that leaves the folder.
+    if isinstance(name, str) and name.endswith(".pdf") and Path(name).name == name and name not in (".", ".."):
+        return name
+    return None
 
 
 def book_film(film_path: str | Path, force: bool = False, allow_failed: bool = False) -> tuple[Report, bool]:
     film = Path(film_path)
     resolve_backend(load_config())
     report = Report(f"VDLC book: {film_path}")
-    pdf_path = film / "book" / "book.pdf"
-    json_path = film / "book" / "book.json"
-    if not force and pdf_path.exists() and json_path.exists():
-        report.add("ok", "exists", "book.pdf and book.json already exist")
-        return report, True
     script = _read_script(film)
+    book_dir = film / "book"
+    new_name = f"{book_slug(script['title'], film.name)}.pdf"
+    pdf_path = book_dir / new_name
+    json_path = book_dir / "book.json"
+    previous_pdf_name = _previous_pdf_name(json_path)
+    if not force and previous_pdf_name == new_name and pdf_path.is_file():
+        report.add("ok", "exists", f"{new_name} and book.json already exist")
+        return report, True
     checks = _read_checks(film)
     pages = _build_pages(script, checks, film.name)
     status = "warn" if allow_failed else "fail"
@@ -256,11 +300,20 @@ def book_film(film_path: str | Path, force: bool = False, allow_failed: bool = F
         return report, False
     manifest = {"film": film.name, "title": script["title"], "logline": script["logline"], "pages": pages}
     manifest["backend"] = _manifest_backend(script, checks)
-    pdf_bytes = _write_pdf(manifest["title"], manifest["logline"], manifest, film)
+    manifest["pdf"] = new_name
+    pdf_bytes, overflow = _write_pdf(manifest["title"], manifest["logline"], manifest, film)
     film.joinpath("book").mkdir(parents=True, exist_ok=True)
     json_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     pdf_path.write_bytes(pdf_bytes)
+    for stale_name in {"book.pdf", previous_pdf_name}:
+        if stale_name and stale_name != new_name:
+            stale_path = book_dir / stale_name
+            if stale_path.is_file():
+                stale_path.unlink()
     report.add("ok", "book", f"{len(pages)} panel pages")
+    for label in overflow:
+        item = "title page layout" if label == "title" else f"panel {label} layout"
+        report.add("warn", item, "text runs past the bottom margin")
     if manifest["backend"] != "gemini":
         report.add("warn", "backend", manifest["backend"])
     return report, True

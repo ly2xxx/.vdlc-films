@@ -8,7 +8,7 @@ from reportlab.lib.pagesizes import A5
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from vdlc.__main__ import main
-from vdlc.book import _fit_size, _wrap, book_film
+from vdlc.book import _fit_size, _wrap, book_film, book_slug
 
 FILM = "films/001-walter-dad"
 PASSED = {"scores": {}, "issues": [], "attempts": 1, "passed": True}
@@ -49,7 +49,13 @@ def _film(vault) -> Path:
 
 
 def _outputs(film: Path) -> tuple[Path, Path]:
-    return film / "book" / "book.pdf", film / "book" / "book.json"
+    try:
+        script = json.loads((film / "book/script.json").read_text(encoding="utf-8"))
+        slug = book_slug(script["title"], film.name)
+    except (OSError, ValueError, KeyError, TypeError):
+        # No readable script: no book can have been written, so name the fallback file.
+        slug = film.name
+    return film / "book" / f"{slug}.pdf", film / "book" / "book.json"
 
 
 def _manifest(film: Path) -> dict:
@@ -81,7 +87,8 @@ def test_manifest_shape_and_repo_relative_paths(vault):
     pdf, manifest_path = _outputs(film)
     assert pdf.exists() and manifest_path.exists()
     manifest = _manifest(film)
-    assert set(manifest) == {"film", "title", "logline", "pages", "backend"}
+    assert set(manifest) == {"film", "title", "logline", "pages", "backend", "pdf"}
+    assert manifest["pdf"] == "test-film.pdf"
     assert manifest["backend"] == "gemini"
     assert manifest["film"] == "001-walter-dad"
     assert manifest["title"] == "Test Film" and manifest["logline"] == "A logline."
@@ -156,16 +163,17 @@ def test_allow_failed_writes_both_outputs(vault):
 
 def test_skip_when_both_outputs_exist(vault):
     film = _film(vault)
+    _valid_book(film)
     pdf, manifest = _outputs(film)
     pdf.parent.mkdir(parents=True, exist_ok=True)
     pdf.write_bytes(b"sentinel pdf")
-    manifest.write_bytes(b"sentinel json")
-    (film / "book/script.json").unlink(missing_ok=True)
+    manifest.write_text(json.dumps({"pdf": "test-film.pdf"}), encoding="utf-8")
+    sentinel_json = manifest.read_bytes()
     report, clean = book_film(FILM)
     assert clean is True
     assert "exists" in report.markdown()
     assert pdf.read_bytes() == b"sentinel pdf"
-    assert manifest.read_bytes() == b"sentinel json"
+    assert manifest.read_bytes() == sentinel_json
 
 
 def test_rebuild_when_one_output_exists(vault):
@@ -184,12 +192,13 @@ def test_force_replaces_existing_outputs(vault):
     film = _film(vault)
     _valid_book(film)
     pdf, manifest = _outputs(film)
+    pdf.parent.mkdir(parents=True, exist_ok=True)
     pdf.write_bytes(b"sentinel pdf")
-    manifest.write_bytes(b"sentinel json")
+    manifest.write_text(json.dumps({"pdf": "test-film.pdf"}), encoding="utf-8")
     report, clean = book_film(FILM, force=True)
     assert clean is True
     assert pdf.read_bytes() != b"sentinel pdf"
-    assert manifest.read_bytes() != b"sentinel json"
+    assert _manifest(film)["pdf"] == "test-film.pdf"
     assert "exists" not in report.markdown()
 
 
@@ -353,8 +362,10 @@ def _record_draw_text(monkeypatch):
     original = vdlc.book._draw_text
 
     def recording(c, text, x, y, font_size=11, *args, **kwargs):
-        calls.append({"text": text, "x": x, "y": y, "font_size": font_size})
-        return original(c, text, x, y, font_size, *args, **kwargs)
+        returned_y = original(c, text, x, y, font_size, *args, **kwargs)
+        calls.append({"text": text, "x": x, "y": y, "font_size": font_size,
+                      "leading": kwargs.get("leading", 14), "returned": returned_y})
+        return returned_y
 
     monkeypatch.setattr(vdlc.book, "_draw_text", recording)
     return calls
@@ -378,7 +389,8 @@ def test_manifest_backend_sketch_and_draft_line(vault, monkeypatch):
     assert len(rows) == 1 and rows[0].status == "warn" and rows[0].note == "sketch"
     draft = [call for call in calls if call["text"] == DRAFT_LINE]
     assert len(draft) == 1
-    assert draft[0]["font_size"] == 11 and draft[0]["y"] == A5[1] - 180
+    logline_call = next(call for call in calls if call["text"] == "A logline.")
+    assert draft[0]["font_size"] == 11 and draft[0]["y"] == logline_call["returned"] - 12
 
 
 def test_manifest_backend_mixed_and_draft_line(vault, monkeypatch):
@@ -390,7 +402,9 @@ def test_manifest_backend_mixed_and_draft_line(vault, monkeypatch):
     assert clean is True
     assert _manifest(film)["backend"] == "mixed"
     assert [row.note for row in _backend_rows(report)] == ["mixed"]
-    assert any(call["text"] == DRAFT_LINE for call in calls)
+    draft = [call for call in calls if call["text"] == DRAFT_LINE]
+    logline_call = next(call for call in calls if call["text"] == "A logline.")
+    assert len(draft) == 1 and draft[0]["y"] == logline_call["returned"] - 12
 
 
 def test_manifest_backend_missing_counts_as_gemini(vault, monkeypatch):
@@ -434,3 +448,215 @@ def test_manifest_backend_existing_counts_as_gemini():
 def test_manifest_backend_existing_and_sketch_is_mixed():
     checks = {"p1": {"backend": "existing"}, "p2": {"backend": "sketch"}}
     assert _manifest_backend(_script_with("p1", "p2"), checks) == "mixed"
+
+
+def test_book_slug_normalises_title():
+    assert book_slug("The Banking Job", "001-walter-dad") == "the-banking-job"
+    assert book_slug("Café: Déjà Vu!", "001-walter-dad") == "cafe-deja-vu"
+
+
+@pytest.mark.parametrize("title", ["", "!!!", "漢字"])
+def test_book_slug_falls_back_for_empty_normalised_title(title):
+    assert book_slug(title, "001-walter-dad") == "001-walter-dad"
+
+
+def test_book_slug_cuts_to_60_without_edge_hyphens():
+    slug = book_slug("A" * 30 + " " + "B" * 40, "fallback")
+    assert len(slug) <= 60
+    assert not slug.startswith("-")
+    assert not slug.endswith("-")
+    assert book_slug("x" * 61, "fallback") == "x" * 60
+
+
+def _rows(report, item):
+    return [row for row in report.rows if row.item == item]
+
+
+def test_book_filename_and_manifest_pdf(vault):
+    film = _film(vault)
+    _valid_book(film)
+    _write_script(film, [_scene(_panel("p1"), _panel("p2"))], title="The Banking Job")
+    report, clean = book_film(FILM)
+    assert clean is True
+    assert (film / "book/the-banking-job.pdf").is_file()
+    assert _manifest(film)["pdf"] == "the-banking-job.pdf"
+    assert not (film / "book/book.pdf").exists()
+
+
+def test_existing_named_pdf_skips(vault):
+    film = _film(vault)
+    _valid_book(film)
+    book_film(FILM)
+    pdf = film / "book/test-film.pdf"
+    before = pdf.read_bytes()
+    report, clean = book_film(FILM)
+    assert clean is True
+    assert pdf.read_bytes() == before
+    rows = _rows(report, "exists")
+    assert len(rows) == 1
+    assert rows[0].status == "ok"
+    assert rows[0].note == "test-film.pdf and book.json already exist"
+
+
+def test_manifest_without_pdf_rebuilds(vault):
+    film = _film(vault)
+    _valid_book(film)
+    book_film(FILM)
+    manifest_path = film / "book/book.json"
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    del data["pdf"]
+    manifest_path.write_text(json.dumps(data), encoding="utf-8")
+    report, clean = book_film(FILM)
+    assert clean is True
+    assert _rows(report, "exists") == []
+    assert _manifest(film)["pdf"] == "test-film.pdf"
+
+
+@pytest.mark.parametrize("state", ["missing", "malformed", "wrong"])
+def test_missing_bad_or_wrong_manifest_rebuilds(vault, state):
+    film = _film(vault)
+    _valid_book(film)
+    book_film(FILM)
+    manifest_path = film / "book/book.json"
+    if state == "missing":
+        manifest_path.unlink()
+    elif state == "malformed":
+        manifest_path.write_text("{", encoding="utf-8")
+    else:
+        manifest_path.write_text(json.dumps({"pdf": "missing.pdf"}), encoding="utf-8")
+    report, clean = book_film(FILM)
+    assert clean is True
+    assert _rows(report, "exists") == []
+    assert _manifest(film)["pdf"] == "test-film.pdf"
+    assert (film / "book/test-film.pdf").is_file()
+
+
+def test_stale_pdfs_removed(vault):
+    film = _film(vault)
+    _valid_book(film)
+    _write_script(film, [_scene(_panel("p1"), _panel("p2"))], title="New")
+    book_dir = film / "book"
+    (book_dir / "book.pdf").write_bytes(b"legacy")
+    (book_dir / "old.pdf").write_bytes(b"old")
+    (book_dir / "book.json").write_text(json.dumps({"pdf": "old.pdf"}), encoding="utf-8")
+    report, clean = book_film(FILM)
+    assert clean is True
+    assert (book_dir / "new.pdf").is_file()
+    assert not (book_dir / "old.pdf").exists()
+    assert not (book_dir / "book.pdf").exists()
+
+
+def test_unreadable_manifest_removes_legacy_book_pdf(vault):
+    film = _film(vault)
+    _valid_book(film)
+    book_dir = film / "book"
+    (book_dir / "book.pdf").write_bytes(b"legacy")
+    (book_dir / "book.json").write_text("{not json", encoding="utf-8")
+    report, clean = book_film(FILM)
+    assert clean is True
+    assert (book_dir / "test-film.pdf").is_file()
+    assert not (book_dir / "book.pdf").exists()
+
+
+def test_manifest_pdf_outside_book_folder_is_never_deleted(vault):
+    film = _film(vault)
+    _valid_book(film)
+    outside = film / "keep.pdf"
+    outside.write_bytes(b"keep")
+    (film / "book/book.json").write_text(json.dumps({"pdf": "../keep.pdf"}), encoding="utf-8")
+    report, clean = book_film(FILM)
+    assert clean is True
+    assert outside.read_bytes() == b"keep"
+    assert (film / "book/test-film.pdf").is_file()
+
+
+from vdlc.book import _font_for, _write_pdf
+
+
+def test_title_page_draw_text_layout(vault, monkeypatch):
+    film = _film(vault)
+    calls = _record_draw_text(monkeypatch)
+    title = "W" * 120
+    logline = "W" * 80
+    pdf_bytes, overflow = _write_pdf(title, logline, {"backend": "sketch", "pages": []}, film)
+    assert pdf_bytes.startswith(b"%PDF")
+    title_call, logline_call, draft_call = calls
+    assert title_call["text"] == title and logline_call["text"] == logline and draft_call["text"] == DRAFT_LINE
+    assert title_call["x"] == 36 and title_call["y"] == A5[1] - 120
+    assert title_call["font_size"] == 24 and title_call["leading"] == 28
+    assert len(_wrap(title, _font_for(title), 24, 348)) > 1
+    assert len(_wrap(logline, _font_for(logline), 12, 348)) == 3
+    assert logline_call["y"] == title_call["returned"] - 10
+    assert draft_call["y"] == logline_call["returned"] - 12
+    for call in (logline_call, draft_call):
+        assert call["y"] not in (A5[1] - 150, A5[1] - 180)
+    assert title_call["returned"] + 28 >= 36
+    assert logline_call["returned"] + 15 >= 36
+    assert draft_call["returned"] + 14 >= 36
+    assert "title" not in overflow
+
+
+def test_one_line_title_page_positions(vault, monkeypatch):
+    film = _film(vault)
+    calls = _record_draw_text(monkeypatch)
+    _write_pdf("Title", "Logline", {"backend": "sketch", "pages": []}, film)
+    assert [call["y"] for call in calls] == [A5[1] - 120, A5[1] - 158, A5[1] - 185]
+
+
+def test_gemini_title_page_has_no_draft_line(vault, monkeypatch):
+    film = _film(vault)
+    calls = _record_draw_text(monkeypatch)
+    _write_pdf("Title", "Logline", {"backend": "gemini", "pages": []}, film)
+    assert not any(call["text"] == DRAFT_LINE for call in calls)
+
+
+def test_write_pdf_returns_title_and_panel_overflow(vault, monkeypatch):
+    film = _film(vault)
+    monkeypatch.setattr(vdlc.book, "_draw_text", lambda *args, **kwargs: 0.0)
+    manifest = {"backend": "gemini",
+                "pages": [{"panel": "p1", "picture": "", "narration": "N", "dialogue": []}]}
+    _, overflow = _write_pdf("Title", "Logline", manifest, film)
+    assert overflow == ["title", "p1"]
+
+
+def test_book_film_adds_layout_warnings(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film)
+    _, clean_without = book_film(FILM, force=True)
+    monkeypatch.setattr(vdlc.book, "_write_pdf", lambda *args: (b"%PDF-1.4\n", ["title", "p1"]))
+    report, clean = book_film(FILM, force=True)
+    assert clean is clean_without is True
+    layout = [row for row in report.rows if row.item.endswith("layout")]
+    assert [(row.status, row.item, row.note) for row in layout] == [
+        ("warn", "title page layout", "text runs past the bottom margin"),
+        ("warn", "panel p1 layout", "text runs past the bottom margin"),
+    ]
+
+
+def _long_dialogue_script(film):
+    panel = _panel("p1")
+    panel["dialogue"] = [{"speaker": "Dad", "line": f"Line number {n} of a long talk",
+                          "gloss": f"gloss {n}"} for n in range(60)]
+    _write_script(film, [_scene(panel)])
+
+
+def test_panel_overflow_warns_and_exits_0(vault, capsys):
+    film = _film(vault)
+    _valid_book(film, panels=("p1",))
+    _long_dialogue_script(film)
+    assert main(["book", str(film), "--force"]) == 0
+    out = capsys.readouterr().out
+    assert "panel p1 layout" in out and "text runs past the bottom margin" in out
+    report, clean = book_film(FILM, force=True)
+    assert clean is True
+    rows = _rows(report, "panel p1 layout")
+    assert len(rows) == 1 and rows[0].status == "warn"
+    assert rows[0].note == "text runs past the bottom margin"
+
+
+def test_short_panel_has_no_layout_warning(vault):
+    film = _film(vault)
+    _valid_book(film)
+    report, clean = book_film(FILM)
+    assert clean is True
+    assert not any(row.item.endswith("layout") for row in report.rows)

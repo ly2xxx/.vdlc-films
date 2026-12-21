@@ -237,7 +237,7 @@ def test_final_job_opens_pr_and_uploads_artifact():
     _, job = jobs_by_name(load_workflow())["6 · ✋ Open the pull request"]
     upload = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/upload-artifact"))
     assert upload["with"]["name"] == "book-pdf"
-    assert upload["with"]["path"] == f"films/{FILM_EXPR}/book/book.pdf"
+    assert upload["with"]["path"] == f"films/{FILM_EXPR}/book/*.pdf"
     run = next(run for run in _runs(job) if "gh pr create" in run)
     assert 'gh pr create --base main --head "vdlc/$FILM"' in run
     assert 'PR_TITLE="VDLC Picture Book: $FILM"' in run
@@ -463,6 +463,15 @@ def test_final_pr_title_and_body_for_sketch_backend():
     assert "The pictures are the notebook sketches." in run
     assert '--title "$PR_TITLE"' in run
     assert '--body "$PR_BODY"' in run
+
+
+def test_final_pr_body_uses_manifest_pdf():
+    run = _pr_create_run()
+    assert f'BOOK_JSON="films/{FILM_EXPR}/book/book.json"' in run
+    assert 'BOOK_PDF=$(python -c' in run and '["pdf"]' in run and '"$BOOK_JSON"' in run
+    assert "films/$FILM/book/${BOOK_PDF}" in run
+    assert run.index("BOOK_PDF=") < run.index("PR_BODY=")
+    assert "book.pdf" not in run
 
 
 def test_final_pr_title_for_gemini_backend():

@@ -540,7 +540,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: book-pdf
-          path: films/${{ needs.resolve.outputs.film }}/book/book.pdf
+          path: films/${{ needs.resolve.outputs.film }}/book/*.pdf
       - name: Open pull request
         shell: bash
         env:
@@ -555,7 +555,9 @@ jobs:
             PR_TITLE="VDLC Picture Book (sketch draft): $FILM"
             PR_SKETCH_NOTE="The pictures are the notebook sketches."
           fi
-          PR_BODY="Automated picture-book build for films/$FILM. The book is \`films/$FILM/book/book.pdf\` (also the \`book-pdf\` artifact of run ${{ github.run_id }}); \`book/book.json\` is the manifest for the vision stage."
+          BOOK_JSON="films/${{ needs.resolve.outputs.film }}/book/book.json"
+          BOOK_PDF=$(python -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["pdf"])' "$BOOK_JSON")
+          PR_BODY="Automated picture-book build for films/$FILM. The book is \`films/$FILM/book/${BOOK_PDF}\` (also the \`book-pdf\` artifact of run ${{ github.run_id }}); \`book/book.json\` is the manifest for the vision stage."
           if [ -n "$PR_SKETCH_NOTE" ]; then
             PR_BODY="$PR_SKETCH_NOTE"$'\n\n'"$PR_BODY"
           fi

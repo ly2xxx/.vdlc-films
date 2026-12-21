@@ -188,10 +188,11 @@ def _append_author_note(body: str, line: str) -> str:
 
 def _note_path(film: Film, film_path: Path, question: Question) -> Path | None:
     """The note's scene file: its File: line when given, else the scene named by Scene:."""
-    root = film_path.resolve()
+    scenes = (film_path / "scenes").resolve()
     if question.file:
         path = (film_path / question.file).resolve()
-        if root not in path.parents or not path.is_file():
+        # Only a scene file: never the canvas, questions.md or anything outside scenes/.
+        if path.parent != scenes or path.suffix != ".md" or not path.is_file():
             return None
         return path
     scene = _find_scene(film, film_path, question)

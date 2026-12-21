@@ -53,3 +53,9 @@ Commands and results:
 Deviations:
 - The step gets `FILM` from `env` (like the commit steps) rather than a `FILM=` line in its script.
 - Added `test_answers_step_flags_force_only_when_scenes_change`: it runs the step's script in a scratch git repository with a stand-in `python`, and checks the flag is written when a scene changed and not otherwise.
+
+## Review fix: note answers only touch scene files
+
+Ollama's review of PR 133 found that a note's `File:` could name any existing file under the film folder, so `File: story.canvas` or `File: questions.md` would get Markdown appended. `_note_path` now accepts only a `.md` file directly in the film's `scenes/` folder; anything else is `answer not applied: scene file not found`. Tests: the missing-file test also covers `story.canvas`, `questions.md` and `README.md`, and a new test checks the canvas is untouched.
+
+- `python -m pytest -q`: 469 passed.

@@ -140,7 +140,8 @@ A run from `script` applies the answered questions, then writes the script.
   when: 1–6 changes; each `old` is a whole body line found exactly once; the
   asked line is one `old`; no `new` holds `[guess`; each `new` keeps its
   `old`'s first character and `|` count; no `#` heading or front-matter line
-  changes; `lint_prompt` passes. One retry with the error appended; then
+  changes; `lint_prompt` passes. An `OSError` or `ValueError` from `chat`
+  counts as invalid. One retry with the error appended; then
   `warn question <id> "answer not applied: <reason>"`, file unchanged.
 - `note`: append `- <question> <answer>` to a `## Author notes` section at
   the end of the scene file (created if missing). `scene_prompt` adds a part
@@ -195,8 +196,8 @@ Ollama plans a duration and a camera move for every panel.
 - `default_shots(script)`: `seconds = min(8, max(3, round(words / 3)))` of the
   narration, move `hold`.
 - `shots_film(film_path, force=False, post_json=None)`: "exists" unless
-  `force` or the panel ids changed; one retry; still invalid, or `OSError`
-  from Ollama: the default plan and `warn shots "<reason>; default plan"`.
+  `force` or the panel ids changed; one retry; still invalid, or an
+  `OSError`/`ValueError` from `chat`: the default plan and `warn shots "<reason>; default plan"`.
   Writes `book/shots.json`: `{"film", "source": "ollama"|"default",
   "seconds": total, "shots": [...]}`; `ok shots "<n> shots, <t> s"`.
 - CLI `python -m vdlc shots films/<film> [--force]`.

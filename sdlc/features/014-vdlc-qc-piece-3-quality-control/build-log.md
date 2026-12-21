@@ -30,3 +30,17 @@ Deviations:
 - The qc "Commit and push" step copies the book job's script verbatim (as the plan says to), so it keeps `set -euo pipefail`, the `github-actions[bot]` identity and pushes only when there is a commit, not the plan's `vdlc-bot` sketch.
 - Steps have names ("Wait for qc.md", "Check out the vdlc engine", "Install dependencies", "Rebuild book") and the wait writes a summary line on skip and timeout too.
 - Extra tests run the `wait` script's validation in bash: `test_qc_wait_rejects_bad_minutes` (`abc`, `-5`, `301`, `1.5`, empty → exit 1, no `qc=`) and `test_qc_wait_zero_skips` (`0`, `00` → `minutes=0`, `qc=skipped`). `tests/test_workflow.py` now imports `pytest`. `test_gates_never_resume_after_a_failed_stage_or_gate` walks the workflow's jobs, so it covers `qc` unchanged.
+
+## Phase 3: Pull-request quality-control note
+
+Status: done. Files changed: `.github/workflows/vdlc-github-book.yml`, `tests/test_workflow.py`.
+
+The "Open pull request" step gets `QC` and `QC_MINUTES` from the qc job's outputs and puts the QC note first in the body: the text of `qc.md` on `done`, "Not quality-checked: no qc.md arrived within N minutes." on `timeout`, "Quality control skipped (VDLC_QC_MINUTES=0)." on `skipped`. When a pull request is already open, it now runs `gh pr edit "vdlc/$FILM" --body "$PR_BODY"`.
+
+Commands:
+- `python -m pytest tests/test_workflow.py -v`: 56 passed.
+- `sdlc_stage.py verify --test-command "python -m pytest -q" --feature 014-vdlc-qc-piece-3-quality-control --phase 3 --full`: exit 0 (all three phases' Verify blocks and the whole suite).
+- Manual check: ran the step's real script (from the YAML, with the `${{ }}` expressions substituted) with a stand-in `gh`: `done` → `gh pr create` with `qc.md` first, then the sketch note and the body naming `the-story.pdf`; `timeout` with an open PR → `gh pr edit` with the timeout note; `skipped` → the skip note.
+
+Deviations:
+- The echo for an existing pull request now says "…; updating its description" before `gh pr edit`.

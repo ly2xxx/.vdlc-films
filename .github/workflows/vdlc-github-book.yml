@@ -649,6 +649,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FILM: ${{ needs.resolve.outputs.film }}
           BACKEND: ${{ needs.resolve.outputs.backend }}
+          QC: ${{ needs.qc.outputs.qc }}
+          QC_MINUTES: ${{ needs.qc.outputs.minutes }}
         run: |
           set -euo pipefail
           PR_TITLE="VDLC Picture Book: $FILM"
@@ -663,9 +665,27 @@ jobs:
           if [ -n "$PR_SKETCH_NOTE" ]; then
             PR_BODY="$PR_SKETCH_NOTE"$'\n\n'"$PR_BODY"
           fi
+          case "$QC" in
+            done)
+              QC_NOTE="$(cat "films/$FILM/book/qc.md")"
+              ;;
+            timeout)
+              QC_NOTE="Not quality-checked: no qc.md arrived within $QC_MINUTES minutes."
+              ;;
+            skipped)
+              QC_NOTE="Quality control skipped (VDLC_QC_MINUTES=0)."
+              ;;
+            *)
+              QC_NOTE=""
+              ;;
+          esac
+          if [ -n "$QC_NOTE" ]; then
+            PR_BODY="$(printf '%s\n\n%s' "$QC_NOTE" "$PR_BODY")"
+          fi
           open="$(gh pr list --head "vdlc/$FILM" --base main --state open --json number --jq 'length')"
           if [ "$open" != "0" ]; then
-            echo "Pull request already exists for vdlc/$FILM"
+            echo "Pull request already exists for vdlc/$FILM; updating its description"
+            gh pr edit "vdlc/$FILM" --body "$PR_BODY"
           else
             gh pr create --base main --head "vdlc/$FILM" --title "$PR_TITLE" --body "$PR_BODY"
           fi

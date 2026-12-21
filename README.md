@@ -169,6 +169,12 @@ brings them into `main`:
 - `films/<film>/book/pictures/<panel>.jpg`: one JPEG per panel.
 - `films/<film>/book/book.json`: the manifest for the video stage.
 - `films/<film>/book/<story-name>.pdf`: the book.
+- `films/<film>/book/shots.json`: the shot plan, one duration (2–8 whole
+  seconds) and one camera move (`hold`, `zoom-in`, `zoom-out`, `pan-left`,
+  `pan-right`) per panel, in script order. `python -m vdlc shots films/<film>`
+  asks Ollama for it (one retry) and falls back to a `hold` plan of about three
+  words a second, with a `warn` row; it keeps the existing plan unless
+  `--force` is given or the panels changed. `source` says which it is.
 - `cards/refs/*.jpg`: reference sheets (Gemini runs only); the cards'
   `face_refs` / `refs` point at them.
 - `films/<film>/story.canvas`, `scenes/*.md` and `sketches/*.jpg` when the

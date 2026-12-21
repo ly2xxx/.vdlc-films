@@ -166,3 +166,9 @@ def test_quality_control_mentions_character_kit():
     assert "**Character kit**" in section
     assert "cards/kit/<card-id>.svg" in section
     assert "Cast page" in section
+
+
+def test_outputs_lists_shot_plan():
+    section = _section("Outputs")
+    assert "films/<film>/book/shots.json" in section
+    assert "python -m vdlc shots films/<film>" in section

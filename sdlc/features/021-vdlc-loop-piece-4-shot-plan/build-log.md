@@ -33,3 +33,11 @@ Files changed: `vdlc/__main__.py`, `tests/test_shots.py`.
 Verify: `python -m pytest tests/test_shots.py -v`: 55 passed. `sdlc_stage.py verify --phase 3` exit 0. Full suite: 558 passed.
 
 Deviations: the fake `chat` keeps the real signature (with `images=()`). Extra tests: the plan is reused without `--force` and replaced with it; a missing `script.json` and a malformed one exit 2 and write nothing.
+
+## Phase 4: README Outputs bullet
+
+Files changed: `README.md`, `tests/test_readme.py`.
+
+Verify: `python -m pytest tests/test_readme.py -v`: 21 passed. `sdlc_stage.py verify --phase 4 --full` exit 0. Full suite: 559 passed.
+
+Deviations: the bullet also names the five moves, the `shots` command, the retry, the default plan, reuse and `--force`, and `source`; the test also checks the command is named. No new heading.

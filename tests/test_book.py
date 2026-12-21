@@ -373,6 +373,54 @@ def _record_draw_text(monkeypatch):
     return calls
 
 
+SIMPLE_ILLUSTRATION = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">'
+    '<circle cx="50" cy="50" r="40" fill="black"/></svg>'
+)
+
+
+def _record_caption_box(monkeypatch) -> list[dict]:
+    records: list[dict] = []
+    state: dict = {}
+    canvas_cls = vdlc.book.canvas.Canvas
+    original_rect = canvas_cls.rect
+    original_fill = canvas_cls.setFillColorRGB
+    original_stroke = canvas_cls.setStrokeColorRGB
+    original_line_width = canvas_cls.setLineWidth
+
+    def set_fill(self, r, g, b, *args, **kwargs):
+        state["fill"] = (r, g, b)
+        return original_fill(self, r, g, b, *args, **kwargs)
+
+    def set_stroke(self, r, g, b, *args, **kwargs):
+        state["stroke"] = (r, g, b)
+        return original_stroke(self, r, g, b, *args, **kwargs)
+
+    def set_line_width(self, width, *args, **kwargs):
+        state["line_width"] = width
+        return original_line_width(self, width, *args, **kwargs)
+
+    def rect(self, x, y, width, height, stroke=1, fill=0):
+        records.append({
+            "x": x,
+            "y": y,
+            "width": width,
+            "height": height,
+            "fill": state.get("fill"),
+            "stroke": state.get("stroke"),
+            "line_width": state.get("line_width"),
+            "stroke_arg": stroke,
+            "fill_arg": fill,
+        })
+        return original_rect(self, x, y, width, height, stroke=stroke, fill=fill)
+
+    monkeypatch.setattr(canvas_cls, "setFillColorRGB", set_fill)
+    monkeypatch.setattr(canvas_cls, "setStrokeColorRGB", set_stroke)
+    monkeypatch.setattr(canvas_cls, "setLineWidth", set_line_width)
+    monkeypatch.setattr(canvas_cls, "rect", rect)
+    return records
+
+
 def _backend_rows(report):
     return [row for row in report.rows if row.item == "backend"]
 
@@ -861,3 +909,73 @@ def test_force_rebuilds_to_include_new_illustration(vault, monkeypatch):
     assert _manifest(film)["pages"][0]["illustration"] == "films/001-walter-dad/book/illustrations/p1.svg"
     assert _rows(report_force, "illustrations")[0].note == "1 of 1 panels illustrated"
     assert len(draws) == 1
+
+
+def test_illustrated_page_first_dialogue_is_18_pt_below_caption_box(vault, monkeypatch):
+    film = _film(vault)
+    dialogue = [
+        {"speaker": "Dad", "line": "Hi", "gloss": ""},
+        {"speaker": "Mia", "line": "Yo", "gloss": "hello"},
+    ]
+    _write_script(film, [_scene(_panel("p1", "Narration.", dialogue))])
+    _write_picture(film, "p1")
+    _write_checks(film, {"p1": dict(PASSED)})
+    _write_illustration(film, "p1", SIMPLE_ILLUSTRATION)
+    calls = _record_draw_text(monkeypatch)
+    boxes = _record_caption_box(monkeypatch)
+    assert book_film(FILM, force=True)[1] is True
+    narration = next(call for call in calls if call["text"] == "Narration.")
+    first = next(call for call in calls if call["text"] == "Dad: Hi")
+    second = next(call for call in calls if call["text"] == "Mia: Yo")
+    gloss = next(call for call in calls if call["text"] == "hello")
+    expected_box_h = len(_wrap("Narration.", "Helvetica", 11, A5[0] - 72)) * 14 + 12
+    box = next(box for box in boxes if box["height"] == pytest.approx(expected_box_h))
+    assert box["x"] == pytest.approx(36 - 4)
+    assert box["width"] == pytest.approx(A5[0] - 2 * 36 + 8)
+    assert box["height"] == pytest.approx(expected_box_h)
+    assert box["fill_arg"] == 1 and box["stroke_arg"] == 1
+    assert box["fill"] == (1, 1, 1)
+    assert box["stroke"] == (0, 0, 0)
+    assert box["line_width"] == pytest.approx(0.75)
+    assert narration["y"] == pytest.approx(box["y"] + box["height"] - 16)
+    assert narration["leading"] == 14
+    assert first["y"] == pytest.approx(box["y"] - 18)
+    assert first["leading"] == 14
+    assert second["y"] == pytest.approx(first["returned"])
+    assert second["leading"] == 14
+    assert gloss["y"] == pytest.approx(second["returned"])
+    assert gloss["leading"] == 13
+
+
+def test_unillustrated_page_keeps_dialogue_offset_after_narration(vault, monkeypatch):
+    film = _film(vault)
+    _valid_book(film, panels=("p1",))
+    calls = _record_draw_text(monkeypatch)
+    boxes = _record_caption_box(monkeypatch)
+    assert book_film(FILM, force=True)[1] is True
+    narration = next(call for call in calls if call["text"] == "Narration.")
+    dialogue = next(call for call in calls if call["text"] == "Dad: Hi")
+    assert boxes == []
+    assert dialogue["y"] == pytest.approx(narration["returned"] - 4)
+
+
+def test_illustrated_page_with_empty_dialogue_draws_no_dialogue_lines(vault, monkeypatch):
+    film = _film(vault)
+    _write_script(film, [_scene(_panel("p1", "Narration.", []))])
+    _write_picture(film, "p1")
+    _write_checks(film, {"p1": dict(PASSED)})
+    _write_illustration(film, "p1", SIMPLE_ILLUSTRATION)
+    calls = _record_draw_text(monkeypatch)
+    assert book_film(FILM, force=True)[1] is True
+    assert _manifest(film)["pages"][0]["illustration"] is not None
+    assert not any(": " in call["text"] for call in calls)
+
+
+@pytest.mark.parametrize("content", [None, "not an svg"])
+def test_missing_or_unreadable_illustration_leaves_manifest_illustration_none(vault, content):
+    film = _film(vault)
+    _valid_book(film, panels=("p1",))
+    if content is not None:
+        _write_illustration(film, "p1", content)
+    assert book_film(FILM, force=True)[1] is True
+    assert _manifest(film)["pages"][0]["illustration"] is None

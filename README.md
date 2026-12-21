@@ -150,6 +150,8 @@ a line `Verdict: ready` or `Verdict: needs author`, then `## Changes made` and
 and reports problems as `title page layout` or `panel <id> layout` warn rows after the existing overflow
 warnings; the PDF and manifest are still written.
 
+**Author questions**: after the book PDF is built, the workflow writes `films/<film>/questions.md` on `vdlc/<film>`: a title question while the title is still the folder name, and one question for every line of a scene file with a `[guess: …]` marker. The quality-control session may add its own questions as `note` blocks. Answer each question after `Answer:`; answers and unapplied notes are kept when the workflow runs again, and the pull request says how many questions are open.
+
 **Narration planning notes:** narration is checked for planning notes. When the script stage finds them, it asks Ollama to rewrite up to twice; any note that survives is reported as a `warn` row in the script and book reports.
 
 ## Outputs

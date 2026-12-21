@@ -142,3 +142,9 @@ def test_quality_control_mentions_narration_planning_notes():
     assert "asks Ollama to rewrite up to twice" in section
     assert "narration is checked" in section
 
+
+def test_quality_control_mentions_author_questions():
+    section = _section("Quality control")
+    assert "**Author questions**" in section
+    assert "films/<film>/questions.md" in section
+

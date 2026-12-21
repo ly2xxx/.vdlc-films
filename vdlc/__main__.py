@@ -9,6 +9,7 @@ from vdlc.canvas import CanvasInputError, canvas_film
 from vdlc.config import ConfigError
 from vdlc.lint import BlockedTerm, blocklist, lint_prompt
 from vdlc.pictures import PicturesInputError, pictures_film
+from vdlc.questions import questions_film
 from vdlc.refs import RefsInputError, refs_film
 from vdlc.report import Report
 from vdlc.script import script_film
@@ -77,6 +78,8 @@ def build_parser() -> argparse.ArgumentParser:
     book.add_argument("film")
     book.add_argument("--force", action="store_true")
     book.add_argument("--allow-failed", dest="allow_failed", action="store_true")
+    questions = commands.add_parser("questions", help="Write the author questions file for a film.")
+    questions.add_argument("film")
     return parser
 
 
@@ -95,6 +98,8 @@ def main(argv: list[str] | None = None) -> int:
             report, clean = pictures_film(args.film, force=args.force, panel=args.panel_id)
         elif args.command == "book":
             report, clean = book_film(args.film, force=args.force, allow_failed=args.allow_failed)
+        elif args.command == "questions":
+            report, clean = questions_film(args.film)
         else:
             return 2
     except (

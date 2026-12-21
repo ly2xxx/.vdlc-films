@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from vdlc.__main__ import build_parser, main
 from vdlc.questions import GUESS, Question, collect_questions, questions_film, read_questions, render_questions
 from vdlc.vault import load_film
 
@@ -216,4 +217,33 @@ def test_questions_film_reports_open_and_answered_counts(vault):
     open_count, answered_count = _counts(path.read_text(encoding="utf-8"))
     assert answered_count == 2
     assert _question_row(report).note == f"{open_count} open, {answered_count} answered"
+
+
+def test_build_parser_adds_questions_command():
+    args = build_parser().parse_args(["questions", "films/001-walter-dad"])
+    assert args.command == "questions"
+    assert args.film == "films/001-walter-dad"
+    assert not hasattr(args, "force")
+
+
+def test_main_questions_writes_file_and_exits_zero(vault, capsys):
+    assert main(["questions", "films/001-walter-dad"]) == 0
+    assert (vault / "films/001-walter-dad/questions.md").exists()
+    out = capsys.readouterr().out
+    assert "| ok | questions |" in out
+
+
+def test_main_questions_missing_film_exits_two(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["questions", "films/missing"]) == 2
+    out = capsys.readouterr().out
+    assert "| fail | input |" in out
+    assert not (tmp_path / "films/missing/questions.md").exists()
+
+
+def test_main_questions_without_scenes_exits_two(vault, capsys):
+    import shutil
+    shutil.rmtree(vault / "films/001-walter-dad/scenes")
+    assert main(["questions", "films/001-walter-dad"]) == 2
+    assert not (vault / "films/001-walter-dad/questions.md").exists()
 

@@ -5,7 +5,12 @@ import re
 from pathlib import Path
 from typing import Any
 
-from vdlc_cartoon.book import CartoonInputError
+from vdlc.config import load_config
+from vdlc.ollama import chat
+from vdlc.report import Report
+from vdlc_cartoon.book import CartoonInputError, read_book
+from vdlc_cartoon.cast import read_cast
+from vdlc_cartoon.lines import PostJson, read_script, slow_post
 
 CAMERAS = ("hold", "push-in", "pull-back", "pan-left", "pan-right", "close-up")
 FACES = ("calm", "smile", "worried", "scared", "sly")
@@ -129,6 +134,48 @@ def read_shots(film: Path) -> dict[str, str]:
         return {}
 
 
+def acting_prompt(book: dict[str, Any], script: dict[str, Any], cast: dict[str, Any]) -> str:
+    def table(actions: dict[str, str]) -> str:
+        return "; ".join(f"{do} (to: {to})" if to else do for do, to in actions.items())
+    parts = [
+        ("You direct a cartoon made from a picture book. The drawings stay; you decide what moves in them. "
+         "Everybody already breathes, blinks and talks. Give each picture a camera and a few cues that make the "
+         "story clear and the jokes land."),
+        ('Reply with JSON exactly: {"panels": {"1-p1": {"camera": {"move": "push-in", "on": ""}, "cues": '
+         '[{"line": "1-p1-1", "at": "start", "who": "name", "do": "look", "to": "name"}]}}}'),
+        "camera move: " + ", ".join(CAMERAS) + ". close-up needs on: a person or prop of the picture.",
+        "at: start, end, or a word that is said in that line.",
+        "A person can: " + table(PERSON) + ".",
+        "A prop can: " + table(PROP) + ".",
+        'The room can: {"who": "room", "do": "sound", "to": one of ' + ", ".join(SOUNDS) + "}.",
+        "Sides: " + ", ".join(SIDES) + ".",
+        f"At most {MAX_CUES} cues a picture, and only the people and props listed for it. Often two or three are best.",
+        "The pictures:",
+    ]
+    shots = {panel["id"]: panel for panel in book["panels"]}
+    for name in dict.fromkeys(line["panel"] for line in script["lines"]):
+        people, props = cast_of(name, cast)
+        parts.append(f"{name}: {shots[name]['scene'] if name in shots else ''}. People: {', '.join(people) or 'nobody'}. "
+                     f"Props: {', '.join(props) or 'none'}")
+        parts += [f"  {line['id']} {line['who']}: {line['text']}" for line in script["lines"] if line["panel"] == name]
+    return "\n".join(parts) + "\n"
+
+
+def _ask(prompt: str, script: dict[str, Any], cast: dict[str, Any], post_json: PostJson) -> tuple[dict[str, Any] | None, str]:
+    reason = ""
+    for attempt in range(2):
+        asked = prompt if attempt == 0 else f"{prompt}\nYour last answer broke a rule: {reason}\nAnswer again, all of it.\n"
+        try:
+            reply = chat(asked, load_config().text_model, post_json=post_json)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            return None, f"the model did not answer: {exc}"
+        try:
+            return check(reply, script, cast), ""
+        except ActingError as exc:
+            reason = str(exc)
+    return None, reason
+
+
 def read_acting(film_path: str | Path, script: dict[str, Any], cast: dict[str, Any]) -> dict[str, Any]:
     """cartoon/acting.json's pictures, checked against today's lines: people and Claude edit this file."""
     path = Path(film_path) / "cartoon" / "acting.json"
@@ -138,3 +185,28 @@ def read_acting(film_path: str | Path, script: dict[str, Any], cast: dict[str, A
         raise CartoonInputError(f"missing {path}; run the acting step first") from None
     except (OSError, ValueError) as exc:
         raise CartoonInputError(f"{path}: {exc}") from None
+
+
+def acting_film(film_path: str | Path, force: bool = False, post_json: PostJson | None = None) -> tuple[Report, bool]:
+    film = Path(film_path)
+    book, cast, script = read_book(film), read_cast(film), read_script(film)
+    report = Report(f"VDLC cartoon acting: {film_path}")
+    path = film / "cartoon" / "acting.json"
+    if path.is_file() and not force:
+        try:
+            read_acting(film, script, cast)
+            report.add("ok", "acting.json", "kept as it is")
+            return report, True
+        except CartoonInputError as exc:
+            report.add("warn", "acting.json", f"{exc}. It is planned again")
+    panels, reason = _ask(acting_prompt(book, script, cast), script, cast, post_json or slow_post)
+    source = "ollama"
+    if panels is None:
+        source = "default"
+        report.add("warn", "acting", f"{reason}. The film has the simple plan")
+        panels = check(default_plan(script, cast, read_shots(film)), script, cast)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"film": film.name, "source": source, "panels": panels}, indent=2, ensure_ascii=False) + "\n",
+                    encoding="utf-8")
+    report.add("ok", "acting.json", f"{len(panels)} pictures, {sum(len(panel['cues']) for panel in panels.values())} cues")
+    return report, True

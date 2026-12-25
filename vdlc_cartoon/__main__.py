@@ -23,10 +23,12 @@ def build_parser() -> argparse.ArgumentParser:
     acting = commands.add_parser("acting", help="Plan the camera and what people and props do.")
     acting.add_argument("film")
     acting.add_argument("--force", action="store_true", help="Plan it again.")
-    for name, text in (("voices", "Record every line."), ("sound", "Mix the voices with sounds and music.")):
+    for name, text in (("voices", "Record every line."), ("sound", "Mix the voices with sounds and music."), ("film", "Draw the film and join it with its sound.")):
         step = commands.add_parser(name, help=text)
         step.add_argument("film")
         step.add_argument("--out", help="Where the sound and the video go; cartoon-work/<film> without it.")
+        if name == "film":
+            step.add_argument("--stills", action="store_true", help="Only a picture of each panel, in films/<film>/cartoon/stills; needs no sound.")
     return parser
 
 
@@ -43,6 +45,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "sound":
             from vdlc_cartoon.sound import sound_film
             report, clean = sound_film(args.film, args.out)
+        elif args.command == "film":
+            from vdlc_cartoon.frames import film_film, stills_film
+            report, clean = stills_film(args.film) if args.stills else film_film(args.film, args.out)
         else:
             report, clean = lines_film(args.film, note=args.note, reply=args.reply, force=args.force)
     except (BookInputError, CartoonInputError, ModuleNotFoundError) as exc:

@@ -29,3 +29,13 @@ Status: done.
 Deviations: `shoot` takes the moments with the files to write and leaves the pictures on the disk, because a two-minute film has 3,000 frames; four pages draw at the same time instead of in turn; a still is taken 60 per cent into its picture, when everybody is in place, not at its first moment, which can be dark.
 
 Checked with `sdlc_stage.py verify --phase 3`: exit code 0.
+
+## Phase 4: Film render and the film command
+
+Status: done.
+
+`film_film` draws every frame and joins them with the sound through the shows' `film.render`; the command `film` takes `--out` and `--stills`.
+
+Deviations: the video is named after the film's folder (`field-snail-cartoon.mp4`), the design's story name; missing sound says to run the sound step first; the shows' real code is used in the tests where it is installed, with the drawing and the joining faked once and real once.
+
+Checked with `sdlc_stage.py verify --phase 4 --full`: exit code 0.

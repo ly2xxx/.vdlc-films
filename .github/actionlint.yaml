@@ -1,0 +1,5 @@
+# actionlint 1.7.7 does not know these two yet: https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context
+paths:
+  .github/workflows/vdlc-github-cartoon.yml:
+    ignore:
+      - 'property "workflow_(repository|sha)" is not defined in object type'

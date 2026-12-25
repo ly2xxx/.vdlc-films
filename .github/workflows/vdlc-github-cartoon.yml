@@ -1,0 +1,498 @@
+# A cartoon of a finished picture book, one job for each stage. A studio's own workflow calls it (templates/vdlc-cartoon.yml): who may
+# start it, the replies and the secret stay there.
+#
+# 1 finds the people in the book's drawings, 2 writes a few added lines around the book's own words, 3 plans the camera and the movements
+# and takes a still of each picture, 4 opens the pull request with all of it. Its author reads the lines and changes them by replying.
+# A "/film" there starts at 5: the voices, the sound, the film, and a link to the finished video on the pull request.
+#
+# The words, the plan and the stills are kept on the branch cartoon/<film>. Sound and video are never committed: the video is an artifact
+# for 30 days, and what the jobs hand on, named work-…, for one.
+# Every job runs the engine at the commit of this file. Nothing that a person or the model wrote stands inside a script: `env` holds it.
+name: VDLC Cartoon
+
+on:
+  workflow_call:
+    inputs:
+      film:
+        description: "The film's folder name, such as 002-field-snail; empty when an issue or a reply started the run"
+        default: ""
+        type: string
+      step:
+        description: "Where a run by hand starts: lines, acting or film"
+        default: lines
+        type: string
+      note:
+        description: "With lines: what to change; all the added lines are then written again"
+        default: ""
+        type: string
+    secrets:
+      OLLAMA_API_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  REPO: ${{ github.repository }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  PYTHONSAFEPATH: "1"   # a film's folder can't stand in for the engine
+
+jobs:
+  request:
+    name: Read the request
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: read
+    outputs:
+      do: ${{ steps.request.outputs.do }}
+      film: ${{ steps.request.outputs.film }}
+      words: ${{ steps.request.outputs.words }}
+      number: ${{ steps.request.outputs.number }}
+      ref: ${{ steps.branch.outputs.ref }}
+      problem: ${{ steps.request.outputs.problem || steps.branch.outputs.problem }}
+    steps:
+      - name: Get the film
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the cartoon
+        uses: ./.vdlc-engine/.github/actions/cartoon-prepare
+      - name: Read the request
+        id: request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          PULL: ${{ github.event_name == 'issue_comment' && github.event.issue.number || '' }}
+          FIELD_FILM: ${{ inputs.film }}
+          FIELD_STEP: ${{ inputs.step }}
+          FIELD_NOTE: ${{ inputs.note }}
+        run: |
+          if [ -n "$PULL" ]; then
+            gh api "repos/$REPO/pulls/$PULL" > "$RUNNER_TEMP/pull.json"
+            gh api "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes > /dev/null || true
+          fi
+          python -m vdlc_cartoon request --pull "$RUNNER_TEMP/pull.json"
+      - name: Get the film's branch ready
+        id: branch
+        if: steps.request.outputs.do != 'nothing'
+        env:
+          FILM: ${{ steps.request.outputs.film }}
+          DO: ${{ steps.request.outputs.do }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ ! -d "films/$FILM" ]; then echo "problem=there is no folder films/$FILM on the main branch" >> "$GITHUB_OUTPUT"; exit 1; fi
+          branch="cartoon/$FILM"
+          if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+            git switch -q "$branch"
+            if [ "$DO" = lines ] && ! git merge -q --no-edit "$GITHUB_SHA"; then   # the newest book
+              echo "problem=the branch $branch does not fit the main branch any more: merge or delete it, then start again" >> "$GITHUB_OUTPUT"; exit 1
+            fi
+          else
+            git switch -q -c "$branch"
+          fi
+          if [ "$DO" = film ]; then   # one film is made from one commit, whatever is changed meanwhile
+            echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          else
+            git push -q origin "HEAD:refs/heads/$branch"
+            echo "ref=$branch" >> "$GITHUB_OUTPUT"
+          fi
+
+  cast:
+    name: 1 · Read the book
+    needs: request
+    if: needs.request.outputs.do == 'lines'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      problem: ${{ steps.cast.outputs.problem }}
+    steps:
+      - name: Get the film
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.request.outputs.ref }}
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the cartoon
+        uses: ./.vdlc-engine/.github/actions/cartoon-prepare
+      - name: Find the people in the drawings
+        id: cast
+        env:
+          FILM: ${{ needs.request.outputs.film }}
+        run: python -m vdlc_cartoon cast "films/$FILM"
+      - name: Save it on the film's branch
+        uses: ./.vdlc-engine/.github/actions/cartoon-save
+        with:
+          film: ${{ needs.request.outputs.film }}
+          what: the people
+
+  lines:
+    name: 2 · Write the lines
+    needs: [request, cast]
+    if: ${{ !cancelled() && (needs.cast.result == 'success' || (needs.cast.result == 'skipped' && needs.request.outputs.do == 'line')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    outputs:
+      problem: ${{ steps.lines.outputs.problem }}
+    steps:
+      - name: Get the film
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.request.outputs.ref }}
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the cartoon
+        uses: ./.vdlc-engine/.github/actions/cartoon-prepare
+      - name: Write or change the added lines
+        id: lines
+        env:
+          FILM: ${{ needs.request.outputs.film }}
+          DO: ${{ needs.request.outputs.do }}
+          WORDS: ${{ needs.request.outputs.words }}
+          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+          OLLAMA_HOST: ${{ vars.OLLAMA_HOST || 'https://ollama.com' }}
+          VDLC_TEXT_MODEL: ${{ vars.VDLC_TEXT_MODEL || 'deepseek-v4.1-flash:cloud' }}
+        run: |
+          if [ "$DO" = line ]; then how=(--reply="$WORDS"); else how=(--note="$WORDS"); fi
+          python -m vdlc_cartoon lines "films/$FILM" "${how[@]}"
+      - name: Save it on the film's branch
+        uses: ./.vdlc-engine/.github/actions/cartoon-save
+        with:
+          film: ${{ needs.request.outputs.film }}
+          what: the lines
+
+  acting:
+    name: 3 · Plan the acting
+    needs: [request, lines]
+    if: ${{ !cancelled() && (needs.lines.result == 'success' || (needs.lines.result == 'skipped' && needs.request.outputs.do == 'acting')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    outputs:
+      problem: ${{ steps.acting.outputs.problem }}
+      still: ${{ steps.stills.outputs.problem }}
+    steps:
+      - name: Get the film
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.request.outputs.ref }}
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the cartoon
+        uses: ./.vdlc-engine/.github/actions/cartoon-prepare
+      - name: Plan the camera and the movements
+        id: acting
+        env:
+          FILM: ${{ needs.request.outputs.film }}
+          DO: ${{ needs.request.outputs.do }}
+          WORDS: ${{ needs.request.outputs.words }}
+          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+          OLLAMA_HOST: ${{ vars.OLLAMA_HOST || 'https://ollama.com' }}
+          VDLC_TEXT_MODEL: ${{ vars.VDLC_TEXT_MODEL || 'deepseek-v4.1-flash:cloud' }}
+        run: |
+          more=()
+          if [ "$DO" = acting ] || { [ "$DO" = lines ] && [ -n "$WORDS" ]; }; then more=(--force); fi   # new lines need a new plan
+          python -m vdlc_cartoon acting "films/$FILM" "${more[@]}"
+      - name: Take a still of each picture
+        id: stills
+        env:
+          FILM: ${{ needs.request.outputs.film }}
+        run: python -m vdlc_cartoon film "films/$FILM" --stills
+      - name: Save it on the film's branch
+        uses: ./.vdlc-engine/.github/actions/cartoon-save
+        with:
+          film: ${{ needs.request.outputs.film }}
+          what: the acting and the stills
+
+  pull:
+    name: 4 · ✋ Open the pull request
+    needs: [request, acting]
+    if: ${{ !cancelled() && needs.acting.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    outputs:
+      problem: ${{ steps.pull.outputs.problem }}
+    steps:
+      - name: Get the film
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.request.outputs.ref }}
+          persist-credentials: false
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the cartoon
+        uses: ./.vdlc-engine/.github/actions/cartoon-prepare
+      - name: Open the pull request, or bring it up to date
+        id: pull
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILM: ${{ needs.request.outputs.film }}
+          NUMBER: ${{ needs.request.outputs.number }}
+          OWNER: ${{ github.repository_owner }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          python -m vdlc_cartoon page "films/$FILM" --run "$RUN_URL" \
+            --address "$GITHUB_SERVER_URL/$REPO/blob/$(git rev-parse HEAD)/films/$FILM" > "$RUNNER_TEMP/body.md"
+          pull=$(gh api -X GET "repos/$REPO/pulls" -f state=open -f head="$OWNER:cartoon/$FILM" --jq '.[0].number // empty')
+          if [ -n "$pull" ]; then
+            gh api -X PATCH "repos/$REPO/pulls/$pull" -F body=@"$RUNNER_TEMP/body.md" > /dev/null
+          elif ! pull=$(gh api "repos/$REPO/pulls" -f title="Cartoon: $FILM" -f head="cartoon/$FILM" -f base="$BASE" -F body=@"$RUNNER_TEMP/body.md" --jq .number); then
+            echo "problem=the pull request could not be opened: there may be nothing new on cartoon/$FILM, or Actions may not open pull requests here (Settings > Actions > General)" >> "$GITHUB_OUTPUT"; exit 1
+          fi
+          address="$GITHUB_SERVER_URL/$REPO/pull/$pull"
+          { printf '[The pull request, with the lines and the stills](%s)\n\n' "$address"; cat "$RUNNER_TEMP/body.md"; } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$NUMBER" ]; then
+            if [ "$NUMBER" = "$pull" ]; then text="Done: the lines and the stills above are the new ones. Reply \`/film\` to make the video."; else text="The lines and the stills are ready to read: $address"; fi
+            gh api "repos/$REPO/issues/$NUMBER/comments" -f body="$text" > /dev/null
+          fi
+
+  voices:
+    name: 5 · Record the voices
+    needs: request
+    if: needs.request.outputs.do == 'film'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      problem: ${{ steps.voices.outputs.problem }}
+    steps:
+      - name: Get the film
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.request.outputs.ref }}
+          persist-credentials: false
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the cartoon
+        uses: ./.vdlc-engine/.github/actions/cartoon-prepare
+      - name: Get the voice model
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/vdlc-shows/kokoro
+          key: vdlc-shows-kokoro-v1.0
+      - name: Record every line
+        id: voices
+        timeout-minutes: 35
+        env:
+          FILM: ${{ needs.request.outputs.film }}
+        run: python -m vdlc_cartoon voices "films/$FILM" --out work
+      - name: Hand it on
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: work-voices
+          path: work
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  sound:
+    name: 6 · Mix the sound
+    needs: [request, voices]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      problem: ${{ steps.sound.outputs.problem }}
+    steps:
+      - name: Get the film
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.request.outputs.ref }}
+          persist-credentials: false
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the cartoon
+        uses: ./.vdlc-engine/.github/actions/cartoon-prepare
+        with:
+          tools: "true"
+      - name: Get what is made so far
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: work-*
+          path: work
+          merge-multiple: true
+      - name: Mix the voices, the sounds and the music
+        id: sound
+        env:
+          FILM: ${{ needs.request.outputs.film }}
+        run: python -m vdlc_cartoon sound "films/$FILM" --out work
+      - name: Hand it on
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: work-sound
+          path: |
+            work/sound.wav
+            work/timeline.json
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  film:
+    name: 7 · Film
+    needs: [request, sound]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      problem: ${{ steps.film.outputs.problem }}
+      video: ${{ steps.video.outputs.artifact-url }}
+    steps:
+      - name: Get the film
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.request.outputs.ref }}
+          persist-credentials: false
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the cartoon
+        uses: ./.vdlc-engine/.github/actions/cartoon-prepare
+        with:
+          tools: "true"
+      - name: Get what is made so far
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: work-*
+          path: work
+          merge-multiple: true
+      - name: Draw the film and join it with its sound
+        id: film
+        timeout-minutes: 35
+        env:
+          FILM: ${{ needs.request.outputs.film }}
+        run: python -m vdlc_cartoon film "films/$FILM" --out work
+      - name: Keep the video for 30 days
+        id: video
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cartoon-${{ needs.request.outputs.film }}
+          path: work/*.mp4
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+
+  link:
+    name: 8 · Link the video
+    needs: [request, film]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Get the film
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.request.outputs.ref }}
+          persist-credentials: false
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the cartoon
+        uses: ./.vdlc-engine/.github/actions/cartoon-prepare
+      - name: Put the link on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILM: ${{ needs.request.outputs.film }}
+          VIDEO: ${{ needs.film.outputs.video }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          printf '[Download the film](%s) (kept for 30 days)\n' "$VIDEO" >> "$GITHUB_STEP_SUMMARY"
+          pull=$(gh api -X GET "repos/$REPO/pulls" -f state=open -f head="$OWNER:cartoon/$FILM" --jq '.[0].number // empty')
+          if [ -z "$pull" ]; then echo "No open pull request for cartoon/$FILM: the link is on this page only"; exit 0; fi
+          sha=$(git rev-parse HEAD)
+          if [ "$(gh api "repos/$REPO/pulls/$pull" --jq .head.sha)" = "$sha" ]; then   # else the lines there are newer than this film
+            python -m vdlc_cartoon page "films/$FILM" --run "$RUN_URL" --video "$VIDEO" \
+              --address "$GITHUB_SERVER_URL/$REPO/blob/$sha/films/$FILM" > "$RUNNER_TEMP/body.md"
+            gh api -X PATCH "repos/$REPO/pulls/$pull" -F body=@"$RUNNER_TEMP/body.md" > /dev/null
+          fi
+          gh api "repos/$REPO/issues/$pull/comments" -f body="The film is ready: [download it]($VIDEO) (kept for 30 days). Merge when you like it, or change lines and reply \`/film\` again." > /dev/null
+
+  problem:
+    name: Say what went wrong
+    needs: [request, cast, lines, acting, pull, voices, sound, film, link]
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Say what went wrong
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          NUMBER: ${{ needs.request.outputs.number || github.event.issue.number }}
+        run: |
+          jq -r 'to_entries[] | select(.value.result == "failure") | "- **\(.key)**: " +
+            ([.value.outputs.problem, .value.outputs.still] | map(select(. != null and . != "")) | join("; ") | if . == "" then "it gave no reason: see its log" else gsub("[\\r\\n`]+"; " ") | "`" + . + "`" end)' \
+            <<< "$NEEDS" > why.txt
+          { printf 'This did not work:\n\n'; cat why.txt; printf '\nWhat was there before is unchanged. [The run](%s)\n' "$RUN_URL"; } > why.md
+          cat why.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$NUMBER" ]; then gh api "repos/$REPO/issues/$NUMBER/comments" -F body=@why.md > /dev/null; fi

@@ -91,6 +91,14 @@ Read from the code on Dec 25, 2026 (`main` at 419159f; studio and shows `main`).
   `book_lines`, `arrange`, `plain_lines(book, cast)`, `seconds(lines)`, `show(script, cast)`,
   `edit(script, reply, terms)`, `slow_post` (300 seconds), `LinesError`, the command `lines`
   (`--note`, `--reply`, `--force`).
+- Piece 4, `vdlc_cartoon/acting.py`: `acting.json` = `{film, source, panels: {id: {camera:
+  {move, on}, cues: [{line, at, who, do, to}]}}}`, with `CAMERAS`, `PERSON`, `PROP`, `FACES`,
+  `SIDES`, `SOUNDS` (`footsteps`, `door`, `clunk`, `slither`, `whoosh`, `splash`, `engine`,
+  `birds`, `traffic`) and `MAX_CUES`; `check(plan, script, cast)` gives every picture's
+  camera and cues; `read_acting(film, script, cast)`, `default_plan(script, cast, shots)`,
+  `read_shots(film)`, `said(text, word)`, the command `acting` (`--force`).
+- `cast.json` = `{film, people: {name: {name, …}}, voices: {name: {name, speakers, …}},
+  panels: {id: {people: [names, in the drawing's order], props: [names, "" without one]}}}`.
 
 ## Piece 1: Share the shows' voice
 
@@ -106,27 +114,7 @@ Merged; see Done.
 
 ## Piece 4: The acting plan
 
-`python -m vdlc_cartoon acting films/<film> [--force]` writes `cartoon/acting.json`.
-Proven in a prototype; build these shapes.
-
-- `vdlc_cartoon/acting.py`. `{film, source, panels: {id: {camera: {move, on}, cues:
-  [{line, at, who, do, to}]}}}`. `move`: `hold`, `push-in`, `pull-back`, `pan-left`,
-  `pan-right`, `close-up` (`on` a name). `at`: `start`, `end` or a word of that line.
-- A person can `look`, `point`, `reach` (to a name or a side: `left`, `right`, `up`,
-  `down`, `camera`), `face` (`calm`, `smile`, `worried`, `scared`, `sly`), `shake`,
-  `walk-in`, `walk-out` (`left`, `right`). A prop can `slide`, `hop` (to a name or side),
-  `shake`, `rise`, `drop`, `appear`, `vanish`. `who: room, do: sound` has one of piece 5's
-  sounds. A prop is its card or `prop-1`; an `extra-N` keeps still.
-- `check(plan, script, cast)` gives every panel or `ActingError` with the first thing that
-  can't be played; at most 8 cues a panel. `cast_of(panel, cast)`: who may be named.
-- `default_plan(script, cast, shots)` needs no model: people look at who speaks, to the
-  right for an unseen voice; moods set faces; words of the narration make the sounds; the
-  camera follows `book/shots.json`, else pushes in.
-- `acting_film(film_path, force=False, post_json=None)`: one retry, then the default with a
-  `warn` row. An existing plan is kept while it fits the lines, else made again.
-  `read_acting(film_path, script, cast)` checks the file again: people edit it.
-- Tests in `tests/cartoon/test_acting.py`: the default is valid for the three books; each
-  refusal; the retry; the fallback; a plan for other lines.
+Merged; see Done.
 
 ## Piece 5: Voices and sound
 
@@ -184,16 +172,33 @@ Proven in a prototype; build these shapes.
 
 ## Piece 7: The workflow
 
-- `.github/workflows/vdlc-github-cartoon.yml` (`workflow_call`, `film`, `pull`, `reply`),
-  numbered jobs whose page says what each made: **1 · Read the book**, **2 · Write the
-  lines**, **3 · Plan the acting**, **4 · ✋ Open the pull request**; and after `/film`:
-  **5 · Record the voices**, **6 · Mix the sound**, **7 · Film**, **8 · Link the video**.
-- `templates/vdlc-cartoon.yml`, copied to the studio: Run workflow with a film, an issue
-  labelled `vdlc-cartoon` with a `film:` line, or a reply on the cartoon's pull request.
-  Only an owner, member or collaborator is heard; replies reach scripts through `env`.
-- The pull request shows the added lines, numbered, a still of each picture, and the
-  replies. The video is an artifact for 30 days. A failed film says why; the lines stay.
-- Tests: like `tests/test_workflow.py`, and the reply guard.
+Proven with local stand-ins for GitHub; build these shapes. `films/<film>/cartoon/` lives on
+the branch `cartoon/<film>`; sound and video only in artifacts.
+
+- `vdlc_cartoon/request.py`, command `request [--pull FILE]`: `read_request(event, fields,
+  pull) -> {do (lines, line, acting, film, nothing), film, words, number}` from Run
+  workflow's fields (`FIELD_FILM`, `FIELD_STEP`, `FIELD_NOTE`), an issue's `film:` line, or a
+  reply; `read_reply(text)`. A stranger, a fork or another branch gives `nothing`.
+  `output(values)` writes `GITHUB_OUTPUT` with a random end mark. `main` also writes the
+  reason of a failure there, as `problem`.
+- `vdlc_cartoon/page.py`, command `page <film> [--address] [--video] [--run]` prints the pull
+  request's text: the replies, the numbered lines, a still of each picture.
+- `lines.edits(script, reply, terms)`: several `/line` rows in one reply, by the numbers the
+  author sees.
+- `.github/workflows/vdlc-github-cartoon.yml` (`workflow_call`: `film`, `step`, `note`, the
+  secret `OLLAMA_API_KEY`): **Read the request**; for `lines` **1 · Read the book**, **2 ·
+  Write the lines**, **3 · Plan the acting** (with the stills), **4 · ✋ Open the pull
+  request**, where `/line` starts at 2 and `/acting` at 3; for `film` **5 · Record the
+  voices**, **6 · Mix the sound**, **7 · Film**, **8 · Link the video**, all at one commit;
+  **Say what went wrong** after a failure, as a comment. Actions pinned to full commits; the
+  engine at `job.workflow_sha`; no `${{ }}` inside a script.
+- `.github/actions/cartoon-save/action.yml` commits only `films/<film>/cartoon`.
+  `.github/actionlint.yaml` allows the two `job` fields that actionlint doesn't know.
+- `templates/vdlc-cartoon.yml`, the studio's caller: Run workflow, the label `vdlc-cartoon`,
+  or a reply `/line`, `/lines`, `/acting`, `/film` on a pull request by an owner, a member or
+  a collaborator.
+- Tests: `test_request.py`, `test_page.py`, `test_cartoon_workflow.py` (jobs, guards,
+  permissions, pinned actions, every script parses, nothing committed but the folder).
 
 ## Piece 8: The skill
 

@@ -57,6 +57,7 @@ def test_a_picture_without_a_plan_is_still() -> None:
     panels = check(cue(), SCRIPT, CAST)
     assert panels["1-p1"] == {"camera": {"move": "hold", "on": ""}, "cues": []} and len(panels) == 14
     assert panels["4-p2"]["cues"][0]["to"] == "prop-1"
+    assert check(cue(at="the BAIT"), SCRIPT, CAST)["4-p2"]["cues"][0]["at"] == "the BAIT"   # whole words, small or capital
 
 
 @pytest.mark.parametrize(("plan", "why"), [
@@ -65,7 +66,8 @@ def test_a_picture_without_a_plan_is_still() -> None:
     ({"panels": {"4-p2": {"camera": {"move": "spin"}}}}, "the camera is one of"),
     ({"panels": {"4-p2": {"camera": {"move": "close-up", "on": "sister"}}}}, "close-up needs somebody in the picture"),
     ({"panels": {"4-p2": {"cues": [{}] * 9}}}, "more than 8 cues"), ({"panels": {"4-p2": {"cues": ["x"]}}}, "an object of words"),
-    (cue(line="4-p1-1"), "no line '4-p1-1'"), (cue(at="banana"), "'banana' is not said"), (cue(who="sister"), "'sister' is not in the picture"),
+    (cue(line="4-p1-1"), "no line '4-p1-1'"), (cue(at="banana"), "'banana' is not said"),
+    (cue(at="bai"), "'bai' is not said in line 4-p2-1"), (cue(who="sister"), "'sister' is not in the picture"),
     (cue(do="fly"), "can't 'fly'"), (cue(to="mars"), "needs a name or a side"), (cue(to="brother"), "needs a name or a side"),
     (cue(do="face", to="angry"), "needs one of calm"), (cue(do="walk-in", to="up"), "needs left or right"), (cue(do="shake"), "needs nothing more"),
     (cue(who="prop-1", do="face", to="calm"), "can't 'face'"), (cue(who="room", do="sound", to="piano"), "only a sound"),
@@ -117,7 +119,7 @@ def film(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def test_the_models_plan_is_kept_after_one_more_try(film: Path) -> None:
     model = Model(cue(do="fly"), cue())
     report, clean = acting_film(film, post_json=model)
-    assert clean and "14 pictures, 1 cues" in report.markdown() and "broke a rule: 4-p2: brother can't 'fly'" in model.asked[1]
+    assert clean and "14 pictures, 1 cues" in report.markdown() and "broke a rule: 4-p2-1: brother can't 'fly'" in model.asked[1]
     path = film / "cartoon/acting.json"
     before = path.read_text(encoding="utf-8")
     assert json.loads(before)["source"] == "ollama" and acting_film(film, post_json=Model())[1] and path.read_text(encoding="utf-8") == before

@@ -69,6 +69,12 @@ def check(plan: Any, script: dict[str, Any], cast: dict[str, Any]) -> dict[str, 
     return panels
 
 
+def said(text: str, word: str) -> int:
+    """Where a whole word (or a few of them) is in a line; -1 when nobody says it."""
+    found = re.search(rf"(?<!\w){re.escape(word)}(?!\w)", text, re.IGNORECASE)
+    return found.start() if found else -1
+
+
 def _cue(cue: Any, panel: str, lines: list[dict[str, Any]], people: list[str], props: list[str]) -> dict[str, str]:
     if not isinstance(cue, dict) or not all(isinstance(value, str) for value in cue.values()):
         raise ActingError(f"{panel}: a cue is an object of words")
@@ -76,22 +82,22 @@ def _cue(cue: Any, panel: str, lines: list[dict[str, Any]], people: list[str], p
     if line is None:
         raise ActingError(f"{panel}: there is no line {cue.get('line')!r}")
     at = cue.get("at") or "start"
-    if at not in ("start", "end") and at.lower() not in line["text"].lower():
+    if at not in ("start", "end") and said(line["text"], at) < 0:
         raise ActingError(f"{panel}: {at!r} is not said in line {line['id']}")
     who, do, to = cue.get("who", ""), cue.get("do", ""), cue.get("to") or ""
     if who == "room":
         if do != "sound" or to not in SOUNDS:
-            raise ActingError(f"{panel}: the room has only a sound: {', '.join(SOUNDS)}")
+            raise ActingError(f"{line['id']}: the room has only a sound: {', '.join(SOUNDS)}")
     elif who in people or who in props:
         able = PERSON if who in people else PROP
         if do not in able:
-            raise ActingError(f"{panel}: {who} can't {do!r}, only {', '.join(able)}")
+            raise ActingError(f"{line['id']}: {who} can't {do!r}, only {', '.join(able)}")
         wanted = able[do]
         if (wanted.startswith("one of") and to not in FACES) or (wanted == "left or right" and to not in SIDES[:2]) or (
                 wanted.startswith("a name") and (to == who or to not in (*people, *props, *SIDES))) or (not wanted and to):
-            raise ActingError(f"{panel}: {who} {do} needs {wanted or 'nothing more'}, not {to!r}")
+            raise ActingError(f"{line['id']}: {who} {do} needs {wanted or 'nothing more'}, not {to!r}")
     else:
-        raise ActingError(f"{panel}: {who!r} is not in the picture")
+        raise ActingError(f"{line['id']}: {who!r} is not in the picture")
     return {"line": line["id"], "at": at, "who": who, "do": do, "to": to}
 
 

@@ -80,83 +80,71 @@ Read from the code on Dec 25, 2026 (`main` at 419159f; studio and shows `main`).
 
 - Piece 1, in `.vdlc-shows` at `3d686ad05851062161a18881fdf57e769f030dbb`: the names in the
   Facts above. The hosts' voices are the same samples as before.
+- Piece 2, in `vdlc_cartoon/`: `book.read_book`, `figures.figures` and `plain`,
+  `cast.cast_film`, `read_cast`, `build` and `slug`, `CartoonInputError`, `DrawingError`,
+  the command `cast`. Tests share `tests/cartoon/studio/`, copies of the three books and
+  the cards; `vdlc.ollama` is imported through `vdlc.book`.
 
 ## Piece 1: Share the shows' voice
 
-Repository `ly2xxx/.vdlc-shows`. Any program can speak a line in any of the model's
-voices. No show changes.
-
-- `voice.narrator(name, words=None) -> Speak`: the English half of `speaker`, by voice
-  name; `speaker` calls it. An unknown name is a `ValueError`.
-- `voice.say(line, speak) -> (sound, parts)`: today's `_line`, public.
-- `film.openness(voice, frames) -> list[float]`: how far the mouth is open, 0 to 1 a
-  frame. `film.mouth` stays as it is.
-- Tests: the same samples as before through both paths; every existing test passes.
+Merged; see Done.
 
 ## Piece 2: Read the book and find the people
 
-`python -m vdlc_cartoon cast films/<film>` writes `cartoon/cast.json`. Proven in a
-prototype on the three books; build these shapes.
-
-- `vdlc_cartoon/book.py`: `CartoonInputError(ValueError)`; `read_book(film_path) ->
-  {film, title, logline, panels}`, a panel being `{id, scene (its title), narration,
-  lines: [{speaker, text (the gloss)}], cards, props, drawing (the SVG text)}`. It uses
-  `vdlc.book._read_script` and `_illustration_target`. No book, or a panel without its
-  drawing, raises and says to finish the book.
-- `vdlc_cartoon/figures.py`: `figures(svg) -> {people, props, drawing}`. A person:
-  `{person (1, 2…), label, transform (with its parents'), shirt, skin, hair, arms: {left,
-  right: {elbow, hand}}, mouth, eyes}`. A prop is any other group at the top:
-  `{prop, label, transform, colours}`. `label` comes from `id="who:…"` or `id="prop:…"`.
-  `drawing` is the same picture, nothing moved, with marks to animate it: `data-person`,
-  `data-prop`, `data-part` (`head`, `hair`, `eye`, `mouth`, `face`, `shirt`, `arm-left`,
-  `arm-right`, `hand-left`, `hand-right`) and `data-layer` (`background`, `people`,
-  `front`). `plain(drawing)` takes the marks off again. A shape outside the list in the
-  Facts, or a document type, is a `DrawingError(ValueError)`.
-- `vdlc_cartoon/cast.py`: `cast_film(film_path, root=None)`, `read_cast(film_path)`,
-  `build(book, root)`, `slug`. `cast.json`: `people` `{name: {name (to show)}}`, `voices`
-  `{name: {name, speakers (as the book writes them)}}` with `narrator` first, `panels`
-  `{id: {people: [name of person 1, …], props: [card or ""]}}`.
-- Naming, in this order: its label; a shirt colour only one character's kit has; the
-  shirt of the only person where only one card is listed; the one person left without a
-  name when somebody without a card speaks; else `extra-1`, the same number for the same
-  shirt and hair, with a `warn` row. A second person of one name is `<name>-2`.
-- An existing `cast.json` is kept. `vdlc_cartoon/__main__.py`: commands, exit 0/1/2.
-- Tests run on copies of the three books in `tests/cartoon/studio/**` (a target): 65
-  people in 36 of 44 drawings, every one with a mouth, two arms and two hands; `plain`
-  gives the same shapes; everybody in The Field Snail has a name.
+Merged; see Done.
 
 ## Piece 3: The added lines
 
-`python -m vdlc_cartoon lines films/<film> [--note TEXT]` writes `cartoon/script.json` and
-`script.md`.
+`python -m vdlc_cartoon lines films/<film> [--note TEXT] [--reply "/line …"] [--force]`
+writes `cartoon/script.json` and `script.md`. Proven in a prototype; build these shapes.
 
-- `vdlc_cartoon/lines.py`: Ollama gets the whole book and adds short lines. It may
-  cut a narration between two sentences to put a line there, and move a book line, as the
-  test did with "Seal it in!".
-- Checks: narration and glosses all there, word for word; at most 5 added lines a picture
-  and 12 words each; speakers are in the cast, two of them together, or one unseen voice
-  who is in the story;
-  nothing on the blocklist; estimated length at most 1.6 times the book's words alone.
-- Each line: `id`, `panel`, `who`, `text`, `mood` (`happy`, `excited`, `shock`,
-  `deadpan` or none), `added`. `script.md` numbers the added lines for the replies.
-- `edit(script, reply)`: `/line N words`, `/line N drop`. `/lines note` writes them again.
-- Tests: each rule broken by a faked answer; the retry; the fallback; every reply;
-  the ten added lines of Yang's version B pass.
+- `vdlc_cartoon/lines.py`. `script.json`: `{film, title, source (ollama, book, edited),
+  lines: [{id ("4-p1-2"), panel, who, text, mood, added}]}`. `who` is a name of
+  `cast.json`, two as `brother+sister`, or `narrator`. `mood`: `happy`, `excited`,
+  `shock`, `deadpan` or "".
+- `book_lines(book, who)` cuts narration between sentences only and numbers the book's
+  lines `<panel>.n1`, `<panel>.d1`. The model answers `{"panels": [{"id", "lines":
+  [{"say": "4-p1.n1"} or {"who", "text", "mood"}]}]}`: it never repeats the book's words,
+  so they cannot change.
+- `arrange(reply, book, cast, terms)` gives the lines or `LinesError` with the first
+  broken rule: every panel once, in order; every book line once; narration in its panel
+  and in order; a spoken line in its scene; at most 5 added lines a panel, 12 words and
+  90 characters each; no markup, Chinese, link, planning note or blocked term; a known
+  speaker, two of them, or one unseen voice in the film whose name the story says; never
+  `extra-N` or `narrator`; `seconds(lines)` at most 1.6 times the book's alone.
+- `lines_film(film_path, note="", reply="", force=False, post_json=None, root=None)`: one
+  retry with the reason, then the book's words only and a `warn` row. An existing script
+  is kept, unless there is a note or `--force`; a note that fails keeps it too, exit 1.
+  Its own `slow_post` waits 300 seconds, `vdlc`'s 60 is too short for a book.
+- `edit(script, reply, terms=())` for `/line 3 new words` and `/line 3 drop`; `show(script,
+  cast)` is `script.md`, the added lines numbered through the film; `plain_lines`,
+  `read_script(film_path)`.
+- Tests in `tests/cartoon/test_lines.py`, on The Field Snail: Yang's ten lines of version
+  B pass; each rule broken once; the retry; the fallback; every reply.
 
 ## Piece 4: The acting plan
 
-`python -m vdlc_cartoon acting films/<film>` writes `cartoon/acting.json`.
+`python -m vdlc_cartoon acting films/<film> [--force]` writes `cartoon/acting.json`.
+Proven in a prototype; build these shapes.
 
-- `vdlc_cartoon/acting.py`: for each panel a camera (`hold`, `push-in`, `pull-back`,
-  `pan-left`, `pan-right`, `close-up` on a name) and cues, each tied to a line's start,
-  end or word.
-- Cues for a person: `look`, `face` (`calm`, `smile`, `worried`, `scared`, `sly`),
-  `point`, `reach`, `shake`, `walk-in`, `walk-out`. For a prop: `slide`, `hop`, `shake`,
-  `rise`, `drop`, `appear`, `vanish`. For the room: a `sound` from piece 5's list.
-- The default plan needs no model: people look at who speaks, moods set faces, the camera
-  follows `book/shots.json`. Breathing, blinking and talking are always on.
-- A cue that names nobody in the panel, or an unknown word, is refused.
-- Tests: the default plan for the three books is valid; each refusal; the fallback.
+- `vdlc_cartoon/acting.py`. `{film, source, panels: {id: {camera: {move, on}, cues:
+  [{line, at, who, do, to}]}}}`. `move`: `hold`, `push-in`, `pull-back`, `pan-left`,
+  `pan-right`, `close-up` (`on` a name). `at`: `start`, `end` or a word of that line.
+- A person can `look`, `point`, `reach` (to a name or a side: `left`, `right`, `up`,
+  `down`, `camera`), `face` (`calm`, `smile`, `worried`, `scared`, `sly`), `shake`,
+  `walk-in`, `walk-out` (`left`, `right`). A prop can `slide`, `hop` (to a name or side),
+  `shake`, `rise`, `drop`, `appear`, `vanish`. `who: room, do: sound` has one of piece 5's
+  sounds. A prop is its card or `prop-1`; an `extra-N` keeps still.
+- `check(plan, script, cast)` gives every panel or `ActingError` with the first thing that
+  can't be played; at most 8 cues a panel. `cast_of(panel, cast)`: who may be named.
+- `default_plan(script, cast, shots)` needs no model: people look at who speaks, to the
+  right for an unseen voice; moods set faces; words of the narration make the sounds; the
+  camera follows `book/shots.json`, else pushes in.
+- `acting_film(film_path, force=False, post_json=None)`: one retry, then the default with a
+  `warn` row. An existing plan is kept while it fits the lines, else made again.
+  `read_acting(film_path, script, cast)` checks the file again: people edit it.
+- Tests in `tests/cartoon/test_acting.py`: the default is valid for the three books; each
+  refusal; the retry; the fallback; a plan for other lines.
 
 ## Piece 5: Voices and sound
 

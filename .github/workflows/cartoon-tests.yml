@@ -1,0 +1,33 @@
+name: Cartoon tests
+
+# The cartoon's own tests with everything it needs: the voice and sound packages, the shows' engine and Chrome. The voice model isn't downloaded.
+# On feature branches too: the pull request that the pipeline's bot opens from one doesn't start its own checks.
+on:
+  pull_request:
+  push:
+    branches: [main, "feature/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Cartoon tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Get the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Prepare the cartoon
+        uses: ./.github/actions/cartoon-prepare
+        with:
+          engine: .
+          tools: "true"
+      - name: Check that nothing is skipped for want of a package
+        run: python -c "import kokoro_onnx, numpy, playwright, scipy, soundfile, vdlc_shows.film, vdlc_shows.voice"
+      - name: Run the tests
+        run: |
+          pip install -q pytest
+          python -m pytest -q tests/cartoon

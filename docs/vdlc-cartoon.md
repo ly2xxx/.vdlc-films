@@ -105,6 +105,10 @@ Read from the code on Dec 25, 2026 (`main` at 419159f; studio and shows `main`).
   and `sound` (`--out`), `requirements-cartoon.txt`, `.github/actions/cartoon-prepare`
   (inputs `engine`, `tools`), `cartoon-tests.yml`, which skips nothing. A test that needs
   the packages is marked `skipif`, not left out: pytest fails a file with no tests.
+- Piece 6: `stage.Stage(book, cast, acting, plan).svg(t)`, `WIDTH`, `HEIGHT`, `FONT`;
+  `frames.shoot(stage, [(second, path)])`, `video_name(film)` (`field-snail-cartoon.mp4`),
+  the command `film` (`--out`, `--stills`): the stills in `films/<film>/cartoon/stills/`, the
+  video only in the work folder. `VDLC_CHROME` names a Chrome that is not installed as usual.
 - `cast.json` = `{film, people: {name: {name, …}}, voices: {name: {name, speakers, …}},
   panels: {id: {people: [names, in the drawing's order], props: [names, "" without one]}}}`.
 
@@ -130,26 +134,7 @@ Merged; see Done.
 
 ## Piece 6: The film
 
-`python -m vdlc_cartoon film films/<film> [--out DIR] [--stills]`. Proven in a prototype.
-
-- `vdlc_cartoon/stage.py`, with Pillow and no browser: `Stage(book, cast, acting,
-  plan).svg(t)` is what stands in the 1280 by 720 frame at second `t`. Backgrounds go on
-  past the page's sides and foot, so that captions leave people free; where something ends
-  at the page's edge the camera stays on the page. People whom the book ends at the waist
-  get legs down to what they stand behind. Everybody breathes, blinks and turns; the
-  speaker's mouth follows the sound; `extra-N` keeps still. In a conversation the camera
-  leans in on who speaks. A look lasts until the next look or 0.3 s after its line, a face
-  until the next face. A thing with two eyes and a mouth that nobody named takes the one
-  speaker of `cast.json` who is missing from the picture.
-- Captions: at most two rows, the spoken word lit, the speaker's name above; a title card
-  and an end card; the font is reportlab's `VeraBd.ttf`.
-- `vdlc_cartoon/frames.py`: `shoot(stage, moments)` draws on 4 pages of Chrome
-  (`channel="chrome"`, or `VDLC_CHROME`'s path); `stills_film` writes
-  `films/<film>/cartoon/stills/<panel>.jpg` without any sound; `film_film` writes
-  `<story-name>-cartoon.mp4` through `vdlc_shows.film.render`.
-- Tests: `test_stage.py` on every half second of the three books: valid, on the page, heads
-  whole, captions fit, only the speaker talks, each cue does what it says; `test_frames.py`
-  with the drawing faked, and once with Chrome where it is installed.
+Merged; see Done.
 
 ## Piece 7: The workflow
 

@@ -84,6 +84,16 @@ def test_captions_fit_in_two_rows(name: str) -> None:
             assert float(box.get("x")) >= 30 and float(box.get("width")) <= WIDTH - 60
 
 
+def test_a_very_long_sentence_still_fits_in_two_rows() -> None:
+    long = "The snail slides slowly over the wet stones and under the old gate and round the pond and up the garden wall and down the other side again " * 2
+    film = stage("002-field-snail", extra=[{"id": "4-p3-9", "panel": "4-p3", "who": "brother", "text": long.strip() + "."}])
+    line = next(line for line in film.plan["lines"] if line["id"] == "4-p3-9")
+    root = parse(film.caption(line["start"] + 0.1))
+    words = [text for text in root.iter("text") if text.text != "Brother"]
+    assert len(words) == len(long.split()) and len({text.get("y") for text in words}) <= 2
+    assert min(float(text.get("x")) for text in words) >= 30 and float(next(root.iter("rect")).get("width")) <= 1220
+
+
 def test_only_the_speaker_talks() -> None:
     film = stage("002-field-snail", extra=[{"id": "4-p3-9", "panel": "4-p3", "who": "brother", "text": "Never ever again!"}])
     shot = picture(film, "4-p3")

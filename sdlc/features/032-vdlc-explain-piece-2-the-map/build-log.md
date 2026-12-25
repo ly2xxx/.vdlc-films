@@ -19,3 +19,13 @@ Status: done.
 Deviations: `chat`'s `post_json` is the function that sends, not a schema, so tests pass a `Model` there. The function is `map_repo`. `left_out` holds sentences for the owner, not claim names. A map whose traveller is refused still stands. A folder path of an outside part is not explained. The map's repository name comes from GITHUB_REPOSITORY or the remote.
 
 Checked with `sdlc_stage.py verify --phase 2`: exit code 0.
+
+## Phase 3: Privacy, secrets, untrusted repository text and no execution
+
+Status: done.
+
+Tests that text in a repository gives no orders, a secret file is not read even when the model asks for it, a key never reaches the model, the code is never run, and check asks no model.
+
+Deviations: map.py needed no change, because `scan.py` (piece 1) already skips secret files and hides values. A private repository is refused by the workflow (piece 7), before anything is read, as the design says; this command has no flag for it.
+
+Checked with `sdlc_stage.py verify --phase 3 --full`: exit code 0.

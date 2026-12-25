@@ -269,3 +269,23 @@ def read(root: str | Path, paths: list[str]) -> str:
         shown[path] = f"=== {path}\n" + "\n".join(lines) + "\n"
         left -= len(shown[path])
     return "".join(shown[path] for path in wanted)
+
+
+def scan(root: str | Path = ".", focus: str = "", paths: list[str] | None = None, out: str | Path | None = None) -> tuple[Report, bool]:
+    every, text = files(root), outline(root, focus)
+    report = Report("VDLC explain: the code")
+    report.add("ok" if every else "fail", "files", f"{len(every)} can be read; left out: links, binaries, lock files, files over {BIG} characters, secrets, and the folders {', '.join(sorted(MADE))}")
+    if every:
+        cut = re.search(r"\n\((\d+) more files are not shown\)\n$", text)
+        report.add("ok", "outline", f"{len(text)} characters of at most {OUTLINE}" + (f"; {cut.group(1)} files are only counted in their folder" if cut else "") +
+                   ("; the README is cut" if "\n(the rest of the README is cut)" in text else ""))
+    if out:
+        Path(out).write_text(text, encoding="utf-8")
+    if paths:
+        try:
+            whole = read(root, paths)
+        except ExplainInputError as exc:
+            report.add("fail", "read", str(exc))
+            return report, False
+        report.add("ok", "read", f"{len(whole)} characters of at most {READ}; {whole.count('(cut here: the file has ')} files are cut, {max(0, len(set(paths)) - FILES)} paths not read")
+    return report, bool(every)

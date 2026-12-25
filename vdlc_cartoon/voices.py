@@ -39,12 +39,13 @@ def choose(script: dict[str, Any], cast: dict[str, Any], root: Path) -> dict[str
     """A voice for everybody who speaks: cast.json's own choice, else one by who they are, all different."""
     names = list(dict.fromkeys(["narrator", *(part for line in script["lines"] for part in line["who"].split("+"))]))
     given = {name: {key: entry[key] for key in ("voice", "pace", "change") if key in entry}
-             for name, entry in cast["voices"].items() if entry.get("voice")}
-    used = {entry["voice"] for entry in given.values()} | {NARRATOR["voice"]}
+             for name, entry in cast["voices"].items()}
+    used = {entry["voice"] for entry in given.values() if entry.get("voice")} | {NARRATOR["voice"]}
     voices: dict[str, dict[str, Any]] = {}
     for name in names:
-        entry = given.get(name) or (dict(NARRATOR) if name == "narrator" else None)
-        if entry is None:
+        own = {key: value for key, value in given.get(name, {}).items() if key != "voice" or value}
+        entry = dict(NARRATOR) if name == "narrator" else {}
+        if not entry and "voice" not in own:
             looks = _looks(name, str(cast["voices"].get(name, {}).get("name") or name), root)
             known = name in cast["voices"] or name in cast["people"]
             creature = (root / "cards" / "props" / f"{name}.md").is_file()
@@ -55,7 +56,7 @@ def choose(script: dict[str, Any], cast: dict[str, Any], root: Path) -> dict[str
                 entry |= {"pace": 0.82, "change": "small"}
             elif not known:
                 entry |= {"pace": 0.95, "change": "muffled"}   # heard through a door
-        entry = {"pace": 1.0, "change": ""} | entry
+        entry = {"pace": 1.0, "change": ""} | entry | own
         if entry["change"] not in CHANGES or not isinstance(entry["pace"], (int, float)) or not 0.5 <= entry["pace"] <= 1.6:
             raise CartoonInputError(f"cast.json: {name}'s voice needs a pace from 0.5 to 1.6 and a change of small, deep or muffled")
         used.add(entry["voice"])

@@ -8,7 +8,7 @@ Design: [`docs/vdlc-cartoon.md`](../../docs/vdlc-cartoon.md) · Base branch: `ma
 | 2: Read the book and find the people | .vdlc-films | `024-vdlc-cartoon-piece-2-read-the` | [166](https://github.com/ly2xxx/.vdlc-films/issues/166), [168](https://github.com/ly2xxx/.vdlc-films/issues/168) | [176](https://github.com/ly2xxx/.vdlc-films/pull/176) | merged |
 | 3: The added lines | .vdlc-films | `025-vdlc-cartoon-piece-3-the-added` | [178](https://github.com/ly2xxx/.vdlc-films/issues/178) | [183](https://github.com/ly2xxx/.vdlc-films/pull/183) | merged |
 | 4: The acting plan | .vdlc-films | `026-vdlc-cartoon-piece-4-the-acting` | [185](https://github.com/ly2xxx/.vdlc-films/issues/185) | [189](https://github.com/ly2xxx/.vdlc-films/pull/189) | merged |
-| 5: Voices and sound | .vdlc-films | | | | planned |
+| 5: Voices and sound | .vdlc-films | `027-vdlc-cartoon-piece-5-voices-and` | [191](https://github.com/ly2xxx/.vdlc-films/issues/191) | [196](https://github.com/ly2xxx/.vdlc-films/pull/196) | merged |
 | 6: The film | .vdlc-films | | | | planned |
 | 7: The workflow | .vdlc-films, yang_film_studio | | | | planned |
 | 8: The skill | vdlc-plugin | | | | planned |
@@ -23,7 +23,7 @@ added piece 9.
 
 ## Next
 
-Build piece 5.
+Build piece 6.
 
 ## Deviations and follow-ups
 
@@ -45,3 +45,6 @@ Build piece 5.
   line over 90 characters says so.
 - Piece 4: the plan guessed the shape of `cast.json` and `shots.json` and a list of sounds,
   and said so; the files and the design decided. A kept `acting.json` is not rewritten.
+- Piece 5: the plan guessed how the shows' code speaks, the package versions and the shape
+  of `title`, and said so; the real code decided. `sound` without a recording says to run
+  `voices` first.

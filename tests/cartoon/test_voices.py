@@ -68,6 +68,9 @@ def test_the_cast_file_decides_a_voice(film: Path) -> None:
     cast = read_cast(film)
     cast["voices"]["brother"] |= {"voice": "am_puck", "pace": 1.1, "change": "deep"}
     assert voices.choose({"lines": [line("brother")]}, cast, Path())["brother"] == {"voice": "am_puck", "pace": 1.1, "change": "deep"}
+    cast["voices"]["sister"] |= {"pace": 1.2}   # only the pace: the voice is still chosen
+    sister = voices.choose({"lines": [line("sister")]}, cast, Path())["sister"]
+    assert sister["pace"] == 1.2 and sister["voice"] in voices.WOMEN
     cast["voices"]["brother"]["change"] = "robot"
     with pytest.raises(CartoonInputError, match="brother's voice"):
         voices.choose({"lines": [line("brother")]}, cast, Path())

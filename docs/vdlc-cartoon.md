@@ -97,6 +97,14 @@ Read from the code on Dec 25, 2026 (`main` at 419159f; studio and shows `main`).
   `birds`, `traffic`) and `MAX_CUES`; `check(plan, script, cast)` gives every picture's
   camera and cues; `read_acting(film, script, cast)`, `default_plan(script, cast, shots)`,
   `read_shots(film)`, `said(text, word)`, the command `acting` (`--force`).
+- Piece 5: `timeline.py`: `work_folder`, `FPS` 24, `moment(line, at)`, `silent(script)`,
+  `timeline(script, recorded, acting)` = `timeline.json` = `{title (2.4, the title card's
+  seconds), end (when the end card starts), seconds, frames, panels: [{id, start, end}],
+  lines: [script's line + start, end, parts], sounds}`; `sound.mix` adds each line's `first`
+  frame and `mouth` (0 to 1 for each frame). `voices.py`, `sound.py`, the commands `voices`
+  and `sound` (`--out`), `requirements-cartoon.txt`, `.github/actions/cartoon-prepare`
+  (inputs `engine`, `tools`), `cartoon-tests.yml`, which skips nothing. A test that needs
+  the packages is marked `skipif`, not left out: pytest fails a file with no tests.
 - `cast.json` = `{film, people: {name: {name, …}}, voices: {name: {name, speakers, …}},
   panels: {id: {people: [names, in the drawing's order], props: [names, "" without one]}}}`.
 
@@ -118,34 +126,7 @@ Merged; see Done.
 
 ## Piece 5: Voices and sound
 
-`python -m vdlc_cartoon voices films/<film> [--out DIR]`, then `sound`, write to
-`cartoon-work/<film>/`, which `.gitignore` names. Proven in a prototype; build these shapes.
-
-- `vdlc_cartoon/timeline.py`, plain Python: `work_folder(film_path, out)`, `FPS` 24,
-  `moment(line, at)` (a word's second), `timeline(script, recorded, acting) -> {title, end,
-  seconds, frames, panels: [{id, start, end}], lines: [script's line + start, end, parts],
-  sounds: [{at, sound}]}`; 2.4 s title, 0.7 s before the first line, 0.9 s between
-  pictures, 3 s end card. `silent(script)` stands in for `voices.json` before recording.
-- `vdlc_cartoon/voices.py`: `choose(script, cast, root) -> {name: {voice, pace, change}}`:
-  `cast.json`'s own `voice`, `pace`, `change`, else narrator `bm_george` at 0.92, a woman's
-  or man's voice by the card's prompt, a prop's card `small`, an unseen person `muffled`;
-  all different. `change`: "", `small`, `deep`, `muffled`. `speakers(voices)` loads
-  Kokoro once; `record(script, voices, speak, folder)` writes `voice/<line>.wav`;
-  `voices_film(film_path, out, root, speak)` writes `voices.json` = `{voices, lines: {id:
-  {seconds, parts: [{text, start, end}]}}}`.
-- `vdlc_cartoon/sound.py`: `SOUNDS`, one function for each of piece 4's sounds, made from
-  noise and tones; quiet music, darker where the words are; `mix(plan, folder)` gives the
-  sound through `film.loud` and each line its `first` frame and `mouth`; `sound_film`
-  writes `sound.wav` and `timeline.json`.
-- `requirements-cartoon.txt`: `-r requirements.txt` and exact numpy, scipy, soundfile,
-  kokoro-onnx, playwright. `__main__.py` imports these modules only for their commands.
-- `.github/actions/cartoon-prepare/action.yml`: Python 3.12, those packages, the shows'
-  engine at the commit it names, `PYTHONPATH`, and with `tools: true` ffmpeg.
-  `.github/workflows/cartoon-tests.yml` uses it for `python -m pytest -q tests/cartoon`, on
-  pull requests and on `main` and `feature/**`.
-- Tests: `test_timeline.py` in the usual suite; `test_voices.py` skips without the packages
-  and hums instead of speaking: different voices, `cast.json` first, every sentence kept,
-  order, gaps, nothing clipped, each sound short, quiet and the same every time.
+Merged; see Done.
 
 ## Piece 6: The film
 

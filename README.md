@@ -1,13 +1,123 @@
-# .vdlc-films (vdlc engine)
+# .vdlc-films: picture books and cartoons from a storyboard
 
-The engine of the vdlc (video lifecycle) project: the `vdlc` Python package, its
-tests and the **VDLC Picture Book** workflow. It turns a hand-drawn storyboard
-into a readable picture book, `<story-name>.pdf`, plus a manifest, `book.json`, for the
-later video stage. The films themselves (cards, sketches, canvases and books)
-live in a separate content repository, such as `ly2xxx/yang_film_studio`, which
-calls this workflow. It is kept separate from the sdlc repos: it calls nothing in
-them at run time. (This repository was `ly2xxx/vdlc-films`; GitHub redirects the
-old name.)
+A page of a notebook becomes a picture book, and the book becomes a cartoon with voices. This
+repository is the **engine**: the code that GitHub Actions runs. You use it through the
+**`vdlc-github` plugin**, whose skills let you ask Claude for a book, a cartoon or a daily show in
+plain words. The films themselves live in your **studio**, a repository such as
+[`ly2xxx/yang_film_studio`](https://github.com/ly2xxx/yang_film_studio).
+
+New here? Read the next three sections. The rest is the engine's reference.
+
+## The skills
+
+| You want | Skill | It gives you |
+| :-- | :-- | :-- |
+| A studio that is ready | `vdlc-github-setup` | The missing workflows and labels, and links to what is left for you |
+| A picture book from your storyboard | `vdlc-github-book` | A PDF, with a script and a drawing for every panel |
+| A cartoon of that book | `vdlc-github-cartoon` | A film of about two minutes, with voices, sounds and captions |
+| A comedy show about today's news | `vdlc-github-show` | A stand-up episode of two to three minutes, every day |
+
+**`vdlc-github-setup`** makes a studio ready for books, cartoons, shows or all of them.
+
+- **When to use:** first, and again whenever something seems to be missing. It adds only what is not there yet.
+- **What to say:** "set up vdlc", "set up cartoons", "add a daily show".
+- **What it gives back:** the workflows, the labels, and a list of what is ready and what is not.
+- **What only a person decides:** the secrets, the reviewers and the Actions settings. Claude never sees a key; it
+  gives you the link where you enter it.
+
+**`vdlc-github-book`** turns photos of a storyboard into a picture book.
+
+- **When to use:** you have a story as sketches or notes.
+- **What to say:** "make the book of 002-field-snail".
+- **What it gives back:** a pull request with the PDF, the script, a drawing for every panel and a silent animatic.
+  While the run waits, Claude reads every page, mends small text faults and draws the people and the panels.
+  Those drawings are later the actors of the cartoon.
+- **What only a person decides:** each ✋ gate, the open questions, the merge.
+
+**`vdlc-github-cartoon`** turns a finished book into a film with a narrator and characters who talk and move.
+
+- **When to use:** the book is merged and has a drawing for every panel.
+- **What to say:** "make a cartoon of the Field Snail", "change line 3", "film it".
+- **What it gives back:** first a pull request with a few added lines around the book's own words, then the video.
+  Before filming, Claude looks at the pictures and plans who looks where and what moves. Without Claude the film
+  is still made, only plainer.
+- **What only a person decides:** which added lines stay, when to film (`/film`), the merge. Nothing is recorded
+  before you have read the lines.
+
+**`vdlc-github-show`** looks after the daily shows, such as Bounce Back (sports) and Safe Mode (technology).
+
+- **When to use:** you want an extra episode, another story, or to know why an episode failed. The shows run by
+  themselves every day and need neither a book nor a cartoon.
+- **What to say:** "make today's episode", "pick story 2".
+- **What it gives back:** a pull request with the script and a script book, and the video.
+- **What only a person decides:** which story, the merge, and what is made public.
+
+Install the plugin in Claude Code:
+
+```text
+/plugin marketplace add ly2xxx/vdlc-plugin
+/plugin install vdlc-github@vdlc
+```
+
+## How they connect
+
+```mermaid
+flowchart TB
+    setup["<b>vdlc-github-setup</b><br/>makes the studio ready for any of these"]
+
+    subgraph rowbook["Picture book"]
+        direction LR
+        book["<b>vdlc-github-book</b><br/>skill"] --> wbook["vdlc-book.yml<br/>in your studio"]
+        wbook --> ebook["vdlc-github-book.yml<br/>engine, .vdlc-films"]
+        ebook --> rbook(["the book<br/>pull request ✋"])
+    end
+
+    subgraph rowcartoon["Cartoon"]
+        direction LR
+        cartoon["<b>vdlc-github-cartoon</b><br/>skill"] --> wcartoon["vdlc-cartoon.yml<br/>in your studio"]
+        wcartoon --> ecartoon["vdlc-github-cartoon.yml<br/>engine, .vdlc-films"]
+        ecartoon --> rcartoon(["the cartoon<br/>pull request ✋"])
+    end
+
+    subgraph rowshow["Daily show"]
+        direction LR
+        show["<b>vdlc-github-show</b><br/>skill"] --> wshow["a workflow for each show<br/>in your studio"]
+        wshow --> eshow["shows' engine<br/>.vdlc-shows"]
+        eshow --> rshow(["the episode<br/>pull request ✋"])
+    end
+
+    setup -.-> rowbook
+    rowbook ==>|"the finished book: script and drawings"| rowcartoon
+    rowcartoon ---|"voices and film code, lent by the shows' engine"| rowshow
+```
+
+- **A skill is written instructions for Claude.** It starts a workflow, follows it, does the part that needs eyes,
+  and tells you what came out. It holds no pipeline code.
+- **A workflow in the studio is short.** It says who may start it and passes the secrets on; the engine does the work.
+- **What passes from one to the next is files** (the thick arrow): the book's `script.json` and drawings feed the cartoon. The
+  shows' engine lends the cartoon its voices and its film code. Nothing passes between a book and a show.
+- **Every result is a pull request in the studio**, and only you merge it. Videos are downloads for 30 days, never
+  committed.
+
+## From a page to a film
+
+1. **Set up once** (`vdlc-github-setup`): "set up vdlc". You add `OLLAMA_API_KEY`, and `GEMINI_API_KEY` if you want
+   painted pictures.
+2. **Make the book** (`vdlc-github-book`): put photos of the storyboard in `films/<film>/sources/`, then "make the book of
+   002-field-snail". Read the pull request and merge it.
+3. **Make the cartoon** (`vdlc-github-cartoon`): "make a cartoon of the Field Snail". Read the numbered lines, say
+   what to change, then say "film it". You can also reply on the pull request yourself: `/line 3 Is that free?`, `/line 3 drop`,
+   `/lines make Mum funnier`, `/acting`, `/film`.
+4. **Watch it**, change a line and film again if you like, then merge.
+
+Without Claude all of this works from the Actions page, except the drawings: a book has them only when Claude, or
+somebody else, draws them, and a cartoon needs one for every panel.
+
+A daily show is not on this road: it starts from the news, not from a page, and `vdlc-github-show` looks after it.
+
+The rest of this page is the engine's reference, first the picture book, then the cartoon. The `vdlc` package makes
+books, the `vdlc_cartoon` package films them. (This repository was once `ly2xxx/vdlc-films`; GitHub redirects the old
+name.)
 
 ## What it does
 
@@ -199,6 +309,45 @@ brings them into `main`:
 
 Pictures are JPEG only. `.gitignore` keeps `*.png`, `*.mp4`, `*.mov` and
 `*.wav` out of git, so video and audio never go in this repository.
+
+## Cartoon
+
+The **VDLC Cartoon** workflow (`.github/workflows/vdlc-github-cartoon.yml`) films a finished book: one with
+`book/script.json` and `book/illustrations/<panel>.svg` for every panel on the default branch. The studio calls it with a
+copy of [`templates/vdlc-cartoon.yml`](templates/vdlc-cartoon.yml), from **Run workflow** (`film`, `step`, `note`), from an
+issue labelled `vdlc-cartoon` with a line `film: 002-field-snail`, or from a reply on its pull request.
+
+- **1 · Read the book**: finds the people in the drawings and gives each a name (`cartoon/cast.json`).
+- **2 · Write the lines**: the book's narration and dialogue word for word, and a few added lines from Ollama
+  (`cartoon/script.json`, `script.md`). Fixed checks decide; without a good answer the film has the book's words only.
+- **3 · Plan the acting**: the camera, and who looks, points or moves at which word (`cartoon/acting.json`), with a still of
+  each picture in `cartoon/stills/`. Without a good answer there is a simple plan.
+- **4 · ✋ Open the pull request**: from `cartoon/<film>`, with the numbered lines and the stills.
+
+After the reply `/film`:
+
+- **5 · Record the voices**: Kokoro, a voice for each character. No paid service.
+- **6 · Mix the sound**: the voices, sound effects made from noise and tones, quiet music.
+- **7 · Film**: the drawings moved piece by piece in Chrome, 1280×720, 24 frames a second, with captions.
+- **8 · Link the video**: the artifact `cartoon-<film>`, kept for 30 days.
+
+A stage that fails says why in a comment, and what was there stays. `/line` starts at 2, `/acting` at 3. Only an owner, a
+member or a collaborator is heard. It needs `OLLAMA_API_KEY` and the Actions setting for pull requests; no
+`GEMINI_API_KEY`, no `vdlc-review`. Design and rules: [`docs/vdlc-cartoon.md`](docs/vdlc-cartoon.md).
+
+**Locally**, from the studio, with ffmpeg and Google Chrome (or `VDLC_CHROME` with the path of another one):
+
+```bash
+pip install -r ../.vdlc-films/requirements-cartoon.txt
+export PYTHONPATH=../.vdlc-films:../.vdlc-shows
+python -m vdlc_cartoon <command> films/<film>
+```
+
+`<command>` is, in order, `cast`, `lines` (`--note`, `--reply`, `--force`), `acting` (`--force`), `voices`, `sound` and
+`film`. `film --stills` takes only the stills and needs no sound. Sound and video go to `cartoon-work/<film>/`.
+
+**Drawings.** A person is recognised by the drawing template's head, a thing by its label: `<g id="prop:jar">`. A label
+`<g id="who:sister">` names a person. Whoever stays unnamed keeps still; `cast.json` can be mended by hand.
 
 ## Exit codes and costs
 

@@ -1,4 +1,4 @@
-"""The cartoon's workflow: its jobs, what they save, and nothing that a person wrote inside a script."""
+"""The cartoon's workflow: its jobs, who may start it, and nothing that a person wrote inside a script."""
 
 import re
 import subprocess
@@ -10,6 +10,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 FLOW = yaml.safe_load((ROOT / ".github/workflows/vdlc-github-cartoon.yml").read_text(encoding="utf-8"))
+CALLER = yaml.safe_load((ROOT / "templates/vdlc-cartoon.yml").read_text(encoding="utf-8"))
 ACTIONS = {name: yaml.safe_load((ROOT / f".github/actions/{name}/action.yml").read_text(encoding="utf-8")) for name in ("cartoon-prepare", "cartoon-save")}
 JOBS = FLOW["jobs"]
 
@@ -37,9 +38,22 @@ def test_nothing_is_recorded_or_filmed_before_somebody_replies_film() -> None:
     assert "== 'line')" in JOBS["lines"]["if"] and "== 'acting')" in JOBS["acting"]["if"]
 
 
-def test_a_studio_calls_it_with_three_words_and_one_secret() -> None:
-    call = on(FLOW)["workflow_call"]
-    assert set(on(FLOW)) == {"workflow_call"} and set(call["inputs"]) == {"film", "step", "note"} and set(call["secrets"]) == {"OLLAMA_API_KEY"}
+def test_only_people_who_may_write_are_heard() -> None:
+    guard = CALLER["jobs"]["cartoon"]["if"]
+    assert """contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)""" in guard
+    assert "github.event.issue.pull_request" in guard and "github.event.label.name == 'vdlc-cartoon'" in guard
+    assert set(on(CALLER)) == {"workflow_dispatch", "issues", "issue_comment"} and set(on(FLOW)) == {"workflow_call"}
+
+
+def test_the_caller_passes_what_the_workflow_takes() -> None:
+    job = CALLER["jobs"]["cartoon"]
+    assert job["uses"] == "ly2xxx/.vdlc-films/.github/workflows/vdlc-github-cartoon.yml@main"
+    assert set(job["with"]) == set(on(FLOW)["workflow_call"]["inputs"]) == set(on(CALLER)["workflow_dispatch"]["inputs"])
+    assert set(job["secrets"]) == set(on(FLOW)["workflow_call"]["secrets"]) == {"OLLAMA_API_KEY"}
+    order = {"none": 0, "read": 1, "write": 2}
+    for name, inner in JOBS.items():
+        for what, level in inner["permissions"].items():
+            assert order[level] <= order[job["permissions"][what]], name
 
 
 def test_no_script_holds_an_expression_and_every_script_parses() -> None:

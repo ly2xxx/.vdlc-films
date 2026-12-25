@@ -1,0 +1,65 @@
+# Caller for the VDLC Cartoon engine. Copy this file to .github/workflows/vdlc-cartoon.yml in a studio: a repository with finished
+# picture books in films/<film>/book. The engine (ly2xxx/.vdlc-films) does the work.
+#
+# Start a cartoon: Run workflow with the film's folder name, or an issue labelled "vdlc-cartoon" with a line "film: 002-field-snail".
+# It opens a pull request with the added lines, numbered, and a still of each picture. There, reply:
+#   /line 3 New words.        change line 3 (several rows in one reply are fine), or "/line 3 drop"
+#   /lines make Mum funnier   write all the added lines again
+#   /acting                   plan the camera and the movements again
+#   /film                     record the voices and make the video
+# Only an owner, a member or a collaborator is heard. Wait for the answer to one reply before the next.
+#
+# Secret: OLLAMA_API_KEY, the same as the book's. Without it, or when the model gives no good answer, the film has the book's words only.
+# Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests" must be on, as for the book.
+name: VDLC Cartoon
+
+run-name: "Cartoon · ${{ github.event_name == 'workflow_dispatch' && format('{0} from {1}', inputs.film, inputs.step) || format('from #{0}', github.event.issue.number) }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      film:
+        description: "Film folder name, e.g. 002-field-snail"
+        required: true
+        type: string
+      step:
+        description: "Where to start"
+        default: lines
+        type: choice
+        options: [lines, acting, film]
+      note:
+        description: "With lines: what to change (all the added lines are written again)"
+        default: ""
+        type: string
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  cartoon:
+    name: Cartoon
+    # an issue when it gets the label; a comment only on a pull request, only one of the replies, only from someone who may write here
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issues' && github.event.label.name == 'vdlc-cartoon') ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+       (startsWith(github.event.comment.body, '/line') || startsWith(github.event.comment.body, '/acting') || startsWith(github.event.comment.body, '/film')) &&
+       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
+    concurrency:   # one at a time on a pull request, an issue or a film
+      group: vdlc-cartoon-${{ github.event.issue.number || inputs.film }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: ly2xxx/.vdlc-films/.github/workflows/vdlc-github-cartoon.yml@main
+    with:
+      film: ${{ inputs.film || '' }}
+      step: ${{ inputs.step || 'lines' }}
+      note: ${{ inputs.note || '' }}
+    secrets:
+      OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}

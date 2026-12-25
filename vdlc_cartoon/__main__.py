@@ -23,6 +23,10 @@ def build_parser() -> argparse.ArgumentParser:
     acting = commands.add_parser("acting", help="Plan the camera and what people and props do.")
     acting.add_argument("film")
     acting.add_argument("--force", action="store_true", help="Plan it again.")
+    for name, text in (("voices", "Record every line."), ("sound", "Mix the voices with sounds and music.")):
+        step = commands.add_parser(name, help=text)
+        step.add_argument("film")
+        step.add_argument("--out", help="Where the sound and the video go; cartoon-work/<film> without it.")
     return parser
 
 
@@ -33,11 +37,18 @@ def main(argv: list[str] | None = None) -> int:
             report, clean = cast_film(args.film)
         elif args.command == "acting":
             report, clean = acting_film(args.film, force=args.force)
+        elif args.command == "voices":   # these need requirements-cartoon.txt, so nothing else imports them
+            from vdlc_cartoon.voices import voices_film
+            report, clean = voices_film(args.film, args.out)
+        elif args.command == "sound":
+            from vdlc_cartoon.sound import sound_film
+            report, clean = sound_film(args.film, args.out)
         else:
             report, clean = lines_film(args.film, note=args.note, reply=args.reply, force=args.force)
-    except (BookInputError, CartoonInputError) as exc:
+    except (BookInputError, CartoonInputError, ModuleNotFoundError) as exc:
+        reason = f"{exc}: install requirements-cartoon.txt and put the shows' engine on PYTHONPATH" if isinstance(exc, ModuleNotFoundError) else str(exc)
         error = Report("VDLC cartoon")
-        error.add("fail", "input", str(exc))
+        error.add("fail", "input", reason)
         error.emit()
         return 2
     report.emit()

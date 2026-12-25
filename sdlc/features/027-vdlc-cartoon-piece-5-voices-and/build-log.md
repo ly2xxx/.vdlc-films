@@ -29,3 +29,13 @@ Status: done.
 Deviations: the sounds take no arguments and are numpy arrays; `SOUNDS` gives a function for each name; the loudness always comes from the shows' engine, with no second way of doing it; without a recording the command says to run the voices step first instead of writing a film without speech.
 
 Checked with `sdlc_stage.py verify --phase 3`: exit code 0.
+
+## Phase 4: Commands, pinned dependencies and CI
+
+Status: done.
+
+The commands `voices` and `sound`, the pinned `requirements-cartoon.txt`, the shared preparation step and the workflow that runs the cartoon's tests with everything installed.
+
+Deviations: the versions are the ones the shows use and the prototype proved, not the plan's guesses, which it lists as an open question; GitHub's actions are pinned to commits like the other workflows; the shows' engine goes beside the checkout, not into it. A command without its packages says which file to install.
+
+Checked with `sdlc_stage.py verify --phase 4 --full`: exit code 0.

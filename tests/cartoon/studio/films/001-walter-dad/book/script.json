@@ -1,0 +1,293 @@
+{
+  "film": "001-walter-dad",
+  "title": "Everyone Has a Dream",
+  "logline": "Dad goes back to his old company; nobody at home listens; on the commute he daydreams a longboard ride into the office, chased by security, until the lift opens on reality.",
+  "scenes": [
+    {
+      "scene": "1",
+      "title": "Dinner, \"Not interested\"",
+      "layer": "reality",
+      "panels": [
+        {
+          "id": "1-p1",
+          "narration": "At dinner, he finally has news he wants to share.",
+          "dialogue": [
+            {
+              "speaker": "Dad",
+              "line": "我原来的公司让我回去了……",
+              "gloss": "My old company wants me back…"
+            }
+          ],
+          "shot": "Wide shot across a long dinner table; at the left end, an eager lean forward with open hands; at the right, a downward gaze fixed on a lit screen; plates and cups between them.",
+          "characters": [
+            "dad-v2"
+          ],
+          "props": [
+            {
+              "id": "bag-chevron",
+              "form": "reality"
+            }
+          ]
+        },
+        {
+          "id": "1-p2",
+          "narration": "His wife's phone chimes. Her eyes stay on the screen.",
+          "dialogue": [],
+          "shot": "Close-up from across the table; a lit screen pulses in the foreground; a thumb scrolls; the background softens.",
+          "characters": [],
+          "props": []
+        },
+        {
+          "id": "1-p3",
+          "narration": "The daughter's chair scrapes back. She walks away without a word.",
+          "dialogue": [],
+          "shot": "Medium wide shot; a chair scrapes back on the right; a figure exits frame; an empty seat remains beside the table.",
+          "characters": [],
+          "props": []
+        },
+        {
+          "id": "1-p4",
+          "narration": "He keeps talking to the distracted wife and the empty chair.",
+          "dialogue": [],
+          "shot": "Wide shot of the long table; at the left end, a figure keeps talking with open hands; at the right, a lit screen and a pulled-back empty chair.",
+          "characters": [
+            "dad-v2"
+          ],
+          "props": []
+        }
+      ]
+    },
+    {
+      "scene": "2A",
+      "title": "Commute on day 1",
+      "layer": "reality",
+      "panels": [
+        {
+          "id": "2A-p1",
+          "narration": "First day back. He stands in a crowded bus, one shoulder lower under the strap.",
+          "dialogue": [],
+          "shot": "Wide shot down the aisle of a packed bus; a standing figure grips an overhead rail, one shoulder hanging lower amid passengers.",
+          "characters": [
+            "dad-v2"
+          ],
+          "props": [
+            {
+              "id": "bag-chevron",
+              "form": "reality"
+            }
+          ]
+        },
+        {
+          "id": "2A-p2",
+          "narration": "The bus sways. Outside the window, buildings and streetlights slide past.",
+          "dialogue": [],
+          "shot": "Close-up near the window; a face is half reflected in the glass while buildings and lights slide past outside.",
+          "characters": [
+            "dad-v2"
+          ],
+          "props": []
+        },
+        {
+          "id": "2A-p3",
+          "narration": "His eyes drift to the glass, following the passing city.",
+          "dialogue": [],
+          "shot": "Extreme close-up in profile; an eye holds on the window as reflected buildings and streetlights drift across it.",
+          "characters": [
+            "dad-v2"
+          ],
+          "props": []
+        }
+      ]
+    },
+    {
+      "scene": "2B",
+      "title": "Longboard daydream",
+      "layer": "daydream",
+      "panels": [
+        {
+          "id": "2B-p1",
+          "narration": "He bends low and carves down a wide avenue, ginkgo trees flashing past and yellow leaves swirling behind him.",
+          "dialogue": [],
+          "shot": "Low angle tracking shot down a wide avenue between two road lines; a longboard carves low through drifting yellow ginkgo leaves, trees lining both curbs.",
+          "characters": [
+            "dad-v2"
+          ],
+          "props": [
+            {
+              "id": "bag-chevron",
+              "form": "daydream"
+            }
+          ]
+        },
+        {
+          "id": "2B-p2",
+          "narration": "He sweeps past a spiral staircase seen from above; small figures at the railing pause and watch, impressed.",
+          "dialogue": [],
+          "shot": "High overhead shot looking down a spiral staircase; small onlookers lean from the curved railing toward the fast motion below.",
+          "characters": [
+            "dad-v2"
+          ],
+          "props": [
+            {
+              "id": "bag-chevron",
+              "form": "daydream"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "3",
+      "title": "Office building, atrium and security chase",
+      "layer": "daydream",
+      "panels": [
+        {
+          "id": "3-p1",
+          "narration": "He rolls up to a tall office tower; on the rooftop billboard, a yellow chevron glows against the sky.",
+          "dialogue": [],
+          "shot": "Wide low-angle view up a tall office tower; a rooftop billboard carries a yellow chevron, and a fast-moving figure approaches along the street below.",
+          "characters": [
+            "dad-v2"
+          ],
+          "props": [
+            {
+              "id": "bag-chevron",
+              "form": "daydream"
+            }
+          ]
+        },
+        {
+          "id": "3-p2",
+          "narration": "He rolls straight through the entrance doors, the bag swinging front and centre as he bursts inside.",
+          "dialogue": [],
+          "shot": "Head-on medium shot through glass doors; a figure bursts from the bright street into a lobby, body angled low, floor reflections streaking beneath.",
+          "characters": [
+            "dad-v2"
+          ],
+          "props": [
+            {
+              "id": "bag-chevron",
+              "form": "daydream"
+            }
+          ]
+        },
+        {
+          "id": "3-p3",
+          "narration": "In the atrium, a near-miss sends a startled worker sprawling; papers scatter as he weaves past the stunned onlookers.",
+          "dialogue": [],
+          "shot": "Wide low angle across a polished atrium; a figure sprawls on the floor while nearby workers stand in a loose circle.",
+          "characters": [
+            "dad-v2"
+          ],
+          "props": [
+            {
+              "id": "bag-chevron",
+              "form": "daydream"
+            }
+          ]
+        },
+        {
+          "id": "3-p4",
+          "narration": "He rides the long escalator upward, board balanced beneath him, as security guards race up the steps behind.",
+          "dialogue": [],
+          "shot": "Low side angle up a long escalator; a figure rises while uniformed figures hurry up the steps behind, a big upward arrow sign overhead.",
+          "characters": [
+            "dad-v2"
+          ],
+          "props": [
+            {
+              "id": "bag-chevron",
+              "form": "daydream"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "4",
+      "title": "Arrive at the floor, snap back to reality",
+      "layer": "reality",
+      "panels": [
+        {
+          "id": "4-p1",
+          "narration": "The lift opens on his floor. The daydream dissolves into fluorescent light and carpet. He stands still, blinking.",
+          "dialogue": [],
+          "shot": "Interior medium shot facing the open lift doors as they part onto a carpeted floor; a pair of shoes steps into frame and stops.",
+          "characters": [
+            "dad-v2"
+          ],
+          "props": [
+            {
+              "id": "bag-chevron",
+              "form": "reality"
+            }
+          ]
+        },
+        {
+          "id": "4-p2",
+          "narration": "He steps out bent forward, the ordinary bag dragging behind him.",
+          "dialogue": [
+            {
+              "speaker": "Co-worker 1",
+              "line": "Hi dummy",
+              "gloss": "Hi, dummy."
+            }
+          ],
+          "shot": "Low side angle down a corridor; a bent-forward walk moves away from the lift, one arm trailing low, while a passing stride crosses from the right.",
+          "characters": [
+            "dad-v2"
+          ],
+          "props": [
+            {
+              "id": "bag-chevron",
+              "form": "reality"
+            }
+          ]
+        },
+        {
+          "id": "4-p3",
+          "narration": "Another colleague passes, glancing up. The greeting lands and fades as he keeps walking.",
+          "dialogue": [
+            {
+              "speaker": "Co-worker 2",
+              "line": "Hi dummy",
+              "gloss": "Hi, dummy."
+            }
+          ],
+          "shot": "Medium shot along the corridor; a passing stride enters from the left and slows as a head turns briefly, then the forward walk continues.",
+          "characters": [
+            "dad-v2"
+          ],
+          "props": [
+            {
+              "id": "bag-chevron",
+              "form": "reality"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "outro",
+      "title": "Everyone has a dream",
+      "layer": "title-card",
+      "panels": [
+        {
+          "id": "outro-p1",
+          "narration": "Back at his desk, Dad sits alone among the quiet rows of screens. Everyone has a dream.",
+          "dialogue": [],
+          "shot": "Wide static shot of a desk in a dim office after hours; the final frame holds as the words Everyone has a dream settle over the lower third.",
+          "characters": [
+            "dad-v2"
+          ],
+          "props": [
+            {
+              "id": "bag-chevron",
+              "form": "reality"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

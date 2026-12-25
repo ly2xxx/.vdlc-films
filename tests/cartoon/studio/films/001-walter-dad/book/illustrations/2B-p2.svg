@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+<rect x="0" y="0" width="800" height="600" fill="#e9c46a"/>
+<circle cx="400" cy="300" r="260" fill="#f6dc94" stroke="#1f1f24" stroke-width="6"/>
+<circle cx="400" cy="300" r="210" fill="#f0cf7a" stroke="#1f1f24" stroke-width="5"/>
+<path d="M470 300 L610 300 M460.9 335.0 L582.7 405.0 M435.0 360.9 L505.0 482.7 M400 370 L400 510 M365.0 360.9 L295.0 482.7 M339.1 335.0 L217.3 405.0 M330 300 L190 300 M339.1 265.0 L217.3 195.0 M365.0 239.1 L295.0 117.30000000000001 M400 230 L400 90 M435.0 239.1 L505.0 117.30000000000001 M460.9 265.0 L582.7 195.0" fill="none" stroke="#1f1f24" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="400" cy="300" r="70" fill="#b98a3a" stroke="#1f1f24" stroke-width="5"/>
+<path d="M400 70 A230 230 0 1 1 170 300" fill="none" stroke="#fffbe8" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(190 300) rotate(-90) scale(1.7 1.7)">
+<rect x="-35.0" y="-8" width="70" height="12" fill="#9a5b2e" stroke="#1f1f24" stroke-width="4" rx="6"/>
+<circle cx="-17.0" cy="10" r="7" fill="#444444" stroke="#1f1f24" stroke-width="3"/>
+<circle cx="17.0" cy="10" r="7" fill="#444444" stroke="#1f1f24" stroke-width="3"/>
+<rect x="-14" y="-14" width="28" height="22" fill="#cfd8e3" stroke="#1f1f24" stroke-width="3" rx="6"/>
+<rect x="-12" y="6" width="24" height="18" fill="#2f6f73" stroke="#1f1f24" stroke-width="3" rx="4"/>
+<path d="M-6 11.4 L0 17.4 L6 11.4" fill="none" stroke="#f2c230" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="0" cy="-14" r="12" fill="#2a1f18" stroke="#1f1f24" stroke-width="4"/>
+</g>
+<g transform="translate(640 120) rotate(0) scale(1.0 1.0)">
+<circle cx="0" cy="0" r="14" fill="#a9b4a0" stroke="#1f1f24" stroke-width="4"/>
+<circle cx="0" cy="0" r="7" fill="#2a1f18" stroke="#1f1f24" stroke-width="2"/>
+</g>
+<g transform="translate(680 170) rotate(0) scale(1.0 1.0)">
+<circle cx="0" cy="0" r="14" fill="#b7a9a0" stroke="#1f1f24" stroke-width="4"/>
+<circle cx="0" cy="0" r="7" fill="#2a1f18" stroke="#1f1f24" stroke-width="2"/>
+</g>
+<g transform="translate(700 400) rotate(0) scale(1.0 1.0)">
+<circle cx="0" cy="0" r="14" fill="#a0a9b7" stroke="#1f1f24" stroke-width="4"/>
+<circle cx="0" cy="0" r="7" fill="#2a1f18" stroke="#1f1f24" stroke-width="2"/>
+</g>
+<g transform="translate(110 470) rotate(0) scale(1.0 1.0)">
+<circle cx="0" cy="0" r="14" fill="#b0b0b0" stroke="#1f1f24" stroke-width="4"/>
+<circle cx="0" cy="0" r="7" fill="#2a1f18" stroke="#1f1f24" stroke-width="2"/>
+</g>
+<g transform="translate(90 140) rotate(0) scale(1.0 1.0)">
+<circle cx="0" cy="0" r="14" fill="#c4a8a8" stroke="#1f1f24" stroke-width="4"/>
+<circle cx="0" cy="0" r="7" fill="#2a1f18" stroke="#1f1f24" stroke-width="2"/>
+</g>
+</svg>

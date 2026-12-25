@@ -109,6 +109,11 @@ Read from the code on Dec 25, 2026 (`main` at 419159f; studio and shows `main`).
   `frames.shoot(stage, [(second, path)])`, `video_name(film)` (`field-snail-cartoon.mp4`),
   the command `film` (`--out`, `--stills`): the stills in `films/<film>/cartoon/stills/`, the
   video only in the work folder. `VDLC_CHROME` names a Chrome that is not installed as usual.
+- Piece 7: the commands `request` (`--pull`) and `page` (`--address`, `--video`, `--run`),
+  `lines.edits`; `.github/workflows/vdlc-github-cartoon.yml` with ten jobs (`film`, `step`,
+  `note`, `OLLAMA_API_KEY`), `.github/actions/cartoon-save`, `.github/actionlint.yaml`,
+  `templates/vdlc-cartoon.yml`, which `yang_film_studio` has as `vdlc-cartoon.yml`. A cartoon
+  lives on the branch `cartoon/<film>`; replies: `/line`, `/lines`, `/acting`, `/film`.
 - `cast.json` = `{film, people: {name: {name, …}}, voices: {name: {name, speakers, …}},
   panels: {id: {people: [names, in the drawing's order], props: [names, "" without one]}}}`.
 
@@ -138,33 +143,7 @@ Merged; see Done.
 
 ## Piece 7: The workflow
 
-Proven with local stand-ins for GitHub; build these shapes. `films/<film>/cartoon/` lives on
-the branch `cartoon/<film>`; sound and video only in artifacts.
-
-- `vdlc_cartoon/request.py`, command `request [--pull FILE]`: `read_request(event, fields,
-  pull) -> {do (lines, line, acting, film, nothing), film, words, number}` from Run
-  workflow's fields (`FIELD_FILM`, `FIELD_STEP`, `FIELD_NOTE`), an issue's `film:` line, or a
-  reply; `read_reply(text)`. A stranger, a fork or another branch gives `nothing`.
-  `output(values)` writes `GITHUB_OUTPUT` with a random end mark. `main` also writes the
-  reason of a failure there, as `problem`.
-- `vdlc_cartoon/page.py`, command `page <film> [--address] [--video] [--run]` prints the pull
-  request's text: the replies, the numbered lines, a still of each picture.
-- `lines.edits(script, reply, terms)`: several `/line` rows in one reply, by the numbers the
-  author sees.
-- `.github/workflows/vdlc-github-cartoon.yml` (`workflow_call`: `film`, `step`, `note`, the
-  secret `OLLAMA_API_KEY`): **Read the request**; for `lines` **1 · Read the book**, **2 ·
-  Write the lines**, **3 · Plan the acting** (with the stills), **4 · ✋ Open the pull
-  request**, where `/line` starts at 2 and `/acting` at 3; for `film` **5 · Record the
-  voices**, **6 · Mix the sound**, **7 · Film**, **8 · Link the video**, all at one commit;
-  **Say what went wrong** after a failure, as a comment. Actions pinned to full commits; the
-  engine at `job.workflow_sha`; no `${{ }}` inside a script.
-- `.github/actions/cartoon-save/action.yml` commits only `films/<film>/cartoon`.
-  `.github/actionlint.yaml` allows the two `job` fields that actionlint doesn't know.
-- `templates/vdlc-cartoon.yml`, the studio's caller: Run workflow, the label `vdlc-cartoon`,
-  or a reply `/line`, `/lines`, `/acting`, `/film` on a pull request by an owner, a member or
-  a collaborator.
-- Tests: `test_request.py`, `test_page.py`, `test_cartoon_workflow.py` (jobs, guards,
-  permissions, pinned actions, every script parses, nothing committed but the folder).
+Merged; see Done.
 
 ## Piece 8: The skill
 

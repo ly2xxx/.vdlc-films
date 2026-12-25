@@ -1,166 +1,67 @@
-<!-- sdlc stage=plan model=deepseek-v4.1-flash:cloud from=intent.md,spec.md,docs/vdlc-cartoon.md#rules-for-every-piece,docs/vdlc-cartoon.md#facts-the-plan-must-not-guess,docs/vdlc-cartoon.md#done,docs/vdlc-cartoon.md#piece-9@4734648 -->
+<!-- sdlc stage=plan model=deepseek-v4.1-flash:cloud from=intent.md,spec.md,docs/vdlc-cartoon.md#rules-for-every-piece,docs/vdlc-cartoon.md#facts-the-plan-must-not-guess,docs/vdlc-cartoon.md#done,docs/vdlc-cartoon.md#piece-9@d0d0cc7 -->
 ## Approach
-Insert the three newcomer sections and the `## Cartoon` section into `README.md` without touching the engine reference, then extend `tests/test_readme.py` with the heading-order change and focused structural checks, all in one reviewable documentation phase.
+Two small phases. Phase 1 rewrites only the title/opening above the engine reference and inserts `## The skills`, `## How they connect` and `## From a page to a film`, with a four-row skill table, four one-line skill paragraphs using the required lead-ins, one Mermaid diagram, and a page-to-film walk; it also extends `tests/test_readme.py` to pin those headings and prove the table, lead-ins, Mermaid block and walk. Phase 2 inserts only `## Cartoon` before `## Exit codes and costs`, adds its link check and heading-order entry, and verifies from the approved tag that everything from `## What it does` down is byte-for-byte unchanged after removing that one allowed insertion.
 
 ## Coverage
 
 | Done when (intent.md) | Spec behaviours | Phase |
 | :-- | :-- | :-- |
-| `README.md` has a `## The skills` section: a four-skill table and a paragraph per skill covering when to use, what to say, what it gives back, and what only a person decides. | 2, 3 | 1 |
-| `## How they connect` holds one diagram of the skills, workflows, engines and studio and what passes between them, as Mermaid. | 4, 5 | 1 |
-| `## From a page to a film` follows those two, and the three headings appear in that order above the engine reference. | 1, 6 | 1 |
-| The engine reference from `## What it does` downward is unchanged word for word, with a new `## Cartoon` before `## Exit codes and costs`. | 7 | 1 |
-| `tests/test_readme.py` still passes, with a check that every skill is named. | 8, 9 | 1 |
-| The existing tests still pass. | 8 | 1 |
+| `README.md` has a `## The skills` section: a table of the four skills — `vdlc-github-setup`, `vdlc-github-book`, `vdlc-github-cartoon`, `vdlc-github-show` — and a short paragraph for each saying when to use it, what to say, what it gives back, and what only a person decides. | 1, 2, 3, 8, 9 | Phase 1 |
+| A `## How they connect` section holds one diagram of the skills, the workflows, the engines and the studio and what passes between them, drawn with the archify skill where the session has it, else as Mermaid that GitHub shows by itself. | 1, 4, 5, 8 | Phase 1 |
+| `## From a page to a film` follows those two, and the three headings appear in that order above the engine's reference. | 1, 6, 8 | Phase 1 |
+| The engine's own reference is unchanged word for word from `## What it does` downward, with a new `## Cartoon` section before `## Exit codes and costs`. | 7, 8 | Phase 2 |
+| `tests/test_readme.py` still passes, with a check that every skill is named. | 8, 9 | Phase 1 for the skill-name check; Phase 2 for the final heading list |
+| The existing tests still pass. | 8 | Phase 1 and Phase 2; whole suite at final verification |
 
-## Phase 1: README explains every skill
-
+## Phase 1: Newcomer sections and checks
 <!-- phase: 1 -->
 <!-- targets: README.md, tests/test_readme.py -->
-<!-- frozen: vdlc/**, vdlc_cartoon/**, docs/**, templates/**, .github/**, requirements.txt, requirements-cartoon.txt, sdlc/**, tests/cartoon/**, tests/conftest.py, tests/test_animatic.py, tests/test_answers.py, tests/test_book.py, tests/test_canvas.py, tests/test_config.py, tests/test_gemini.py, tests/test_kit.py, tests/test_layout.py, tests/test_lint.py, tests/test_main.py, tests/test_ollama.py, tests/test_pictures.py, tests/test_questions.py, tests/test_refs.py, tests/test_refs_cli.py, tests/test_report.py, tests/test_script.py, tests/test_shots.py, tests/test_vault.py, tests/test_workflow.py -->
+<!-- frozen: vdlc/**, vdlc_cartoon/**, docs/**, templates/**, .github/workflows/vdlc-github-book.yml -->
 
-**Goal:** A newcomer can read `README.md` and see all four `vdlc-github` skills, their connections, a page-to-film walk, and a Cartoon section, while the engine reference below `## What it does` stays unchanged apart from that insertion.
+**Goal:** A newcomer sees the four `vdlc-github` skills, one Mermaid connection diagram and a page-to-film walk before the unchanged engine reference.
 
 **Changes:**
-- `README.md`: keep the title and opening paragraph exactly as they are. Immediately after the opening paragraph and before `## What it does`, insert exactly these sections in this order:
-
-````markdown
-## The skills
-
-The `vdlc-github` plugin has four skills. Use them in this order when you start from a film idea; each one can also be used on its own.
-
-| Skill | What it makes |
-| :-- | :-- |
-| `vdlc-github-setup` | A studio repository ready for the other skills: `cards/`, workflow callers, secrets and variables. |
-| `vdlc-github-book` | A picture book from a notebook or a written story: `book/<story-name>.pdf` and `book/book.json`. |
-| `vdlc-github-cartoon` | A cartoon from a finished picture book: added lines, voices, camera moves, sound and a film. |
-| `vdlc-github-show` | A staged show from a finished book or cartoon, with voices and a stage the camera can move through. |
-
-**`vdlc-github-setup`** — **When to use:** you have a new studio repository and no `cards/` or workflow yet. **What to say:** “Set up this repository for VDLC.” **What it gives back:** a `cards/` folder, `.github/workflows/vdlc-book.yml`, optional cartoon and show callers, and a checklist of secrets and variables. **What only a person decides:** which secrets exist, who may review, and whether the repository is public.
-
-**`vdlc-github-book`** — **When to use:** you have a notebook photo, a written story, or a film folder that needs a picture book. **What to say:** “Make a picture book from this notebook” or “Make a picture book from this story.” **What it gives back:** `story.canvas`, `book/script.json`, reference sheets, panel pictures, `book/<story-name>.pdf` and `book/book.json`, with a review gate between stages. **What only a person decides:** the story, the pictures, the wording and the quality-control answers.
-
-**`vdlc-github-cartoon`** — **When to use:** a picture book exists and you want a film made from it. **What to say:** “Make a cartoon from this book” or start the cartoon workflow with the film's folder name. **What it gives back:** added lines marked `"added": true`, a numbered script, voices, camera moves, sound and `films/<film>/cartoon/` with stills and a film in the work folder. **What only a person decides:** which added lines stay, the acting notes and the final film.
-
-**`vdlc-github-show`** — **When to use:** you want a staged show from a finished book or cartoon. **What to say:** “Make a show from this book” or “Make a show from this cartoon.” **What it gives back:** a staged performance with voices and a camera that can move through the stage. **What only a person decides:** the cast, the stage and whether the show is good enough to share.
-
-## How they connect
-
-The four skills sit above one studio repository. The setup skill writes the cards and workflow callers; the book skill writes `book/book.json`; the cartoon skill reads that book and writes the cartoon's script, acting and film; the show skill can read either the book or the cartoon. The engine package `vdlc` is called by the workflows, and `studio` is the content repository where `films/` lives.
-
-```mermaid
-flowchart TD
-    setup[vdlc-github-setup] -->|cards and callers| studio[studio]
-    studio -->|films| book[vdlc-github-book]
-    studio -->|films| cartoon[vdlc-github-cartoon]
-    studio -->|films| show[vdlc-github-show]
-    book -->|book.json| cartoon
-    cartoon -->|cartoon files| show
-    book -->|book.json| show
-    book -->|calls| bookyml[vdlc-github-book.yml]
-    cartoon -->|calls| cartoonyml[vdlc-github-cartoon.yml]
-    bookyml -->|python -m vdlc| engine[vdlc]
-    cartoonyml -->|python -m vdlc cartoon| engine
-    engine -->|outputs| studio
-```
-
-## From a page to a film
-
-Start with a page: a notebook spread, a sketch, or a written scene. Run `vdlc-github-setup` once in a new studio repository to create `cards/` and the workflow callers. Put the page in `films/<film>/sources/`, then run `vdlc-github-book`; it reads the page, writes `book/script.json`, draws the reference sheets and panel pictures, and lays out `book/<story-name>.pdf`. Review the book at the quality-control gate.
-
-When the book is finished, run `vdlc-github-cartoon` with the film's folder name. It reads the book's words and pictures, asks Ollama for added lines marked `"added": true`, and opens a pull request with a numbered script and a still of each picture. Reply with `/line`, `/lines`, `/acting` or `/film` to change the lines, plan the camera and movement, or record the voices and render the film. A person approves the lines before anything is recorded or filmed. The film goes to `films/<film>/cartoon/` on the branch `cartoon/<film>`.
-
-Finally, run `vdlc-github-show` on the book or the cartoon to stage it as a show. The same cast and stage can be used by both the book and the cartoon.
-````
-
-- `README.md`: immediately before `## Exit codes and costs`, and after the section that currently precedes it, insert exactly:
-
-````markdown
-## Cartoon
-
-The **VDLC Cartoon** workflow (`.github/workflows/vdlc-github-cartoon.yml`) turns a finished picture book in `films/<film>/book/` into a film. It reads the book's script and illustrations, asks Ollama for added lines marked `"added": true`, waits for a person to approve them, records the voices, plans the camera and movement, adds sound and renders `films/<film>/cartoon/`. The book's words are kept word for word; the fallback has no added lines, so a film is always possible. Start it from an issue labelled `vdlc-cartoon` or by running the workflow with the film's folder name. See [`docs/vdlc-cartoon.md`](docs/vdlc-cartoon.md) for the full flow, commands and rules.
-````
-
-- `README.md`: do not change any other line from `## What it does` through the end of the file. The only allowed change below `## What it does` is the inserted `## Cartoon` block above `## Exit codes and costs`.
-
-- `tests/test_readme.py`: ensure `import re` is present at the top; add it only if it is missing.
-
-- `tests/test_readme.py`, existing `def test_h2_headings_in_order()`: keep the body and assertion shape unchanged. In its expected H2 heading list, insert `"The skills"`, `"How they connect"`, `"From a page to a film"` immediately before `"What it does"`, and insert `"Cartoon"` immediately before `"Exit codes and costs"`. Leave every other expected heading and every other line of the test unchanged.
-
-- `tests/test_readme.py`, add these tests exactly:
-
-```python
-def test_skills_section_names_every_skill() -> None:
-    skills = _section("The skills")
-    for name in ("vdlc-github-setup", "vdlc-github-book", "vdlc-github-cartoon", "vdlc-github-show"):
-        assert name in skills, f"{name} is not named in ## The skills"
-
-
-def test_skills_table_has_exactly_four_skill_rows() -> None:
-    section = _section("The skills")
-    rows = re.findall(
-        r"^\|\s*`?(vdlc-github-(?:setup|book|cartoon|show))`?\s*\|",
-        section,
-        re.MULTILINE,
-    )
-    assert rows == [
-        "vdlc-github-setup",
-        "vdlc-github-book",
-        "vdlc-github-cartoon",
-        "vdlc-github-show",
-    ]
-
-
-def test_skills_paragraphs_have_all_lead_ins() -> None:
-    section = _section("The skills")
-    for name in ("vdlc-github-setup", "vdlc-github-book", "vdlc-github-cartoon", "vdlc-github-show"):
-        start = section.index(f"**`{name}`**")
-        end = section.find("\n\n**`", start + 1)
-        paragraph = section[start:] if end == -1 else section[start:end]
-        for lead in ("When to use", "What to say", "What it gives back", "What only a person decides"):
-            assert lead in paragraph, f"{name} paragraph is missing {lead}"
-
-
-def test_how_they_connect_has_one_mermaid_block_naming_all() -> None:
-    section = _section("How they connect")
-    blocks = re.findall(r"```mermaid\n(.*?)```", section, re.DOTALL)
-    assert len(blocks) == 1
-    diagram = blocks[0]
-    for name in (
-        "vdlc-github-setup",
-        "vdlc-github-book",
-        "vdlc-github-cartoon",
-        "vdlc-github-show",
-        "vdlc-github-book.yml",
-        "vdlc-github-cartoon.yml",
-        "vdlc",
-        "studio",
-    ):
-        assert name in diagram, f"{name} is not named in the Mermaid diagram"
-    assert "-->" in diagram
-
-
-def test_from_page_to_film_names_all_skills() -> None:
-    section = _section("From a page to a film")
-    for name in ("vdlc-github-setup", "vdlc-github-book", "vdlc-github-cartoon", "vdlc-github-show"):
-        assert name in section
-
-
-def test_cartoon_section_links_to_cartoon_docs() -> None:
-    section = _section("Cartoon")
-    assert "docs/vdlc-cartoon.md" in section
-```
+- `README.md`: replace the current title and opening paragraph before `## What it does` with newcomer-facing text that names the `vdlc-github` plugin and its four skills, says this repository holds the `vdlc` and `vdlc_cartoon` engines, and says studios hold films, cards and books. Do not add archify or any diagram tooling.
+- `README.md`: insert `## The skills` after the opening and before `## What it does`. It must contain:
+  - A Markdown table with exactly four data rows containing `vdlc-github-setup`, `vdlc-github-book`, `vdlc-github-cartoon` and `vdlc-github-show`; no other row may contain a `vdlc-github-` skill name.
+  - Four one-line paragraphs, each starting with `**<skill>** — ` and containing the exact lead-ins `When to use:`, `What to say:`, `What it gives back:` and `What only a person decides:`.
+  - Facts to use, not to contradict: setup makes a studio ready for books, cartoons, shows or all, and only the person enters secrets; book turns storyboard photos into a picture-book PDF in a pull request; cartoon turns a finished book with a drawing for every panel into a film and records nothing before the person reads the added lines and says `/film`; show turns a news story of the day into a stand-up episode by itself every day, never uses a book or cartoon, none uses a show, lives in `shows/<show>/` in the studio, and uses `ly2xxx/.vdlc-shows` as its engine.
+- `README.md`: insert `## How they connect` immediately after `## The skills`. It must contain exactly one fenced block opened by ```mermaid. Use this diagram shape or an equivalent that names the same things:
+  ```mermaid
+  flowchart LR
+    setup[vdlc-github-setup] --> studio[studio]
+    studio --> bookwf[vdlc-github-book.yml]
+    book[vdlc-github-book] --> bookwf
+    bookwf --> vdlc[vdlc]
+    vdlc --> bookpr[picture book PDF pull request]
+    bookpr -->|finished book| cartoon[vdlc-github-cartoon]
+    cartoon --> cartoonwf[vdlc-github-cartoon.yml]
+    cartoonwf --> vdlccartoon[vdlc_cartoon]
+    vdlccartoon --> filmpr[cartoon pull request in studio]
+    show[vdlc-github-show] --> showwf[show workflow in studio]
+    showwf --> shows[vdlc-shows]
+    shows --> showpr[episode pull request in studio]
+    shows -.->|voices and film code| vdlccartoon
+  ```
+  The diagram must name all four skills, `vdlc-github-book.yml`, `vdlc-github-cartoon.yml`, `vdlc` and `studio`, and contain at least one `-->`.
+- `README.md`: insert `## From a page to a film` immediately after `## How they connect` and before `## What it does`. Write a numbered walk that names all four skills: setup prepares the studio and the person adds secrets; book turns storyboard photos into a picture-book PDF pull request; the person reviews and merges the book; cartoon takes the finished book, proposes added lines, waits for the person to read them and reply `/film`, then records voices and makes the video; show is the separate daily news-episode path that never uses a book or cartoon.
+- `README.md`: leave `## What it does` and every byte below it unchanged in this phase.
+- `tests/test_readme.py`: in `test_h2_headings_in_order()`, extend the existing expected H2 heading list in place so its first entries are `The skills`, `How they connect`, `From a page to a film`, `What it does`; keep every other existing expected heading after `What it does` unchanged. Do not add `Cartoon` yet.
+- `tests/test_readme.py`: add `def test_skills_section_names_every_skill() -> None:` using `_section("The skills")`, asserting each of the four exact skill names is present.
+- `tests/test_readme.py`: add `def test_skills_table_lists_exactly_four_skills() -> None:` using `_section("The skills")`, collecting lines that start with `|` and contain `vdlc-github-`, asserting exactly four such lines, and asserting each of the four exact skill names appears in exactly one of those lines.
+- `tests/test_readme.py`: add `def test_skills_paragraphs_have_four_lead_ins() -> None:` using `_section("The skills")`, collecting lines that start with `**vdlc-github-`, asserting exactly four such lines, and for each of the four exact skill names finding its line and asserting it contains `When to use:`, `What to say:`, `What it gives back:` and `What only a person decides:`.
+- `tests/test_readme.py`: add `def test_how_they_connect_has_one_mermaid_diagram_naming_everything() -> None:` using `_section("How they connect")`, asserting `section.count("```mermaid") == 1`, taking `section.split("```mermaid", 1)[1].split("```", 1)[0]`, asserting it contains each of the four skills, `vdlc-github-book.yml`, `vdlc-github-cartoon.yml`, `vdlc` and `studio`, and asserting `"-->" in diagram`.
+- `tests/test_readme.py`: add `def test_from_page_to_film_names_every_skill() -> None:` using `_section("From a page to a film")`, asserting each of the four exact skill names is present.
+- No fixture teardown is needed: these tests read `README.md` only and start no threads, servers, mocks or processes.
 
 **Definition of done:**
-- [ ] `tests/test_readme.py`, `test_h2_headings_in_order`: proves spec behaviour 1 and the Cartoon position in behaviour 7; the expected H2 list has `The skills`, `How they connect`, `From a page to a film` before `What it does`, and `Cartoon` before `Exit codes and costs`.
-- [ ] `tests/test_readme.py`, `test_skills_section_names_every_skill`: proves spec behaviour 9 and the intent check that every skill is named; asserts all four exact skill names appear in `_section("The skills")`.
-- [ ] `tests/test_readme.py`, `test_skills_table_has_exactly_four_skill_rows`: proves spec behaviour 2; the table row regex returns exactly the four skill names in order.
-- [ ] `tests/test_readme.py`, `test_skills_paragraphs_have_all_lead_ins`: proves spec behaviour 3; each of the four skill paragraphs contains `When to use`, `What to say`, `What it gives back` and `What only a person decides`.
-- [ ] `tests/test_readme.py`, `test_how_they_connect_has_one_mermaid_block_naming_all`: proves spec behaviours 4 and 5; exactly one `mermaid` fenced block exists and its text names all four skills, `vdlc-github-book.yml`, `vdlc-github-cartoon.yml`, `vdlc` and `studio`, with at least one `-->`.
-- [ ] `tests/test_readme.py`, `test_from_page_to_film_names_all_skills`: proves spec behaviour 6; the section names all four skills.
-- [ ] `tests/test_readme.py`, `test_cartoon_section_links_to_cartoon_docs`: proves the link part of spec behaviour 7; `_section("Cartoon")` contains `docs/vdlc-cartoon.md`.
-- [ ] All other pre-existing test functions in `tests/test_readme.py` pass unchanged.
-- [ ] `README.md` from `## What it does` to EOF is byte-for-byte the approved version except for the inserted `## Cartoon` block: the Verify script strips `## Cartoon` from the new tail and compares it with `git show sdlc/030-vdlc-cartoon-piece-9-the-readme/approved:README.md`.
+- [ ] `tests/test_readme.py`, `test_h2_headings_in_order`: the expected H2 list now begins `The skills`, `How they connect`, `From a page to a film`, `What it does`; remainder unchanged; no `Cartoon` yet. Proves spec behaviour 1 for this phase.
+- [ ] `tests/test_readme.py`, `test_skills_section_names_every_skill`: `_section("The skills")` contains `vdlc-github-setup`, `vdlc-github-book`, `vdlc-github-cartoon` and `vdlc-github-show`. Proves spec behaviour 9.
+- [ ] `tests/test_readme.py`, `test_skills_table_lists_exactly_four_skills`: exactly four table lines contain a `vdlc-github-` skill, and each of the four exact skills appears in exactly one row. Proves spec behaviour 2.
+- [ ] `tests/test_readme.py`, `test_skills_paragraphs_have_four_lead_ins`: exactly four one-line skill paragraphs, each carrying all four required lead-ins. Proves spec behaviour 3.
+- [ ] `tests/test_readme.py`, `test_how_they_connect_has_one_mermaid_diagram_naming_everything`: exactly one ```mermaid block; it names all four skills, `vdlc-github-book.yml`, `vdlc-github-cartoon.yml`, `vdlc` and `studio`; it contains `-->`. Proves spec behaviours 4 and 5.
+- [ ] `tests/test_readme.py`, `test_from_page_to_film_names_every_skill`: the walk names all four exact skills. Proves spec behaviour 6.
+- [ ] Observable check: the reference comparison in Verify shows `## What it does` downward is byte-for-byte unchanged from the approved tag when no `## Cartoon` is present.
 
 **Verify:**
 ```bash
@@ -170,33 +71,76 @@ import subprocess
 from pathlib import Path
 
 tag = "sdlc/030-vdlc-cartoon-piece-9-the-readme/approved"
-old = subprocess.check_output(["git", "show", f"{tag}:README.md"], text=True)
-new = Path("README.md").read_text(encoding="utf-8")
+approved = subprocess.check_output(["git", "show", f"{tag}:README.md"], text=True)
+current = Path("README.md").read_text(encoding="utf-8")
+approved_ref = approved[approved.index("## What it does"):]
+current_ref = current[current.index("## What it does"):]
+if "## Cartoon" in current_ref:
+    start = current_ref.index("## Cartoon")
+    end = current_ref.index("## Exit codes and costs")
+    assert start < end, "Cartoon must be before Exit codes and costs"
+    current_ref = current_ref[:start] + current_ref[end:]
+assert current_ref == approved_ref, "engine reference changed outside the allowed Cartoon insertion"
+PY
+```
 
-old_tail = old[old.index("## What it does"):]
-new_tail = new[new.index("## What it does"):]
+**Attempt budget:** 3 failed attempts, then stop and revise this plan instead of retrying.
 
-start = new_tail.index("## Cartoon")
-end = new_tail.index("## Exit codes and costs")
-stripped = new_tail[:start] + new_tail[end:]
+## Phase 2: The Cartoon section
+<!-- phase: 2 -->
+<!-- targets: README.md, tests/test_readme.py -->
+<!-- frozen: vdlc/**, vdlc_cartoon/**, docs/**, templates/**, .github/workflows/vdlc-github-book.yml -->
 
-assert stripped == old_tail, "engine reference changed below ## What it does"
+**Goal:** `## Cartoon` sits after `## What it does` and before `## Exit codes and costs`, links `docs/vdlc-cartoon.md`, and the engine reference is otherwise byte-for-byte the approved version.
+
+**Changes:**
+- `README.md`: insert a short `## Cartoon` section immediately before `## Exit codes and costs`. Its first line must be `## Cartoon`; it must contain a Markdown link to `docs/vdlc-cartoon.md`; and it must say that `vdlc-github-cartoon` turns a finished picture book with a drawing for every panel into a film, proposes added lines in a pull request, waits for the person to read them and reply `/film` before recording voices or making video, and treats video as a download that is never committed. Do not change any other text below `## What it does`.
+- `tests/test_readme.py`: in `test_h2_headings_in_order()`, add `Cartoon` to the existing expected H2 list between `What it does` and `Exit codes and costs`; keep all other entries unchanged.
+- `tests/test_readme.py`: add `def test_cartoon_section_links_the_cartoon_doc() -> None:` asserting `docs/vdlc-cartoon.md` is in `_section("Cartoon")`.
+- No fixture teardown is needed: the test reads `README.md` only.
+
+**Definition of done:**
+- [ ] `tests/test_readme.py`, `test_h2_headings_in_order`: the expected list now has `Cartoon` after `What it does` and before `Exit codes and costs`; the first three H2 headings remain `The skills`, `How they connect`, `From a page to a film`, and `What it does` follows them. Proves spec behaviours 1, 7 and 8.
+- [ ] `tests/test_readme.py`, `test_cartoon_section_links_the_cartoon_doc`: `_section("Cartoon")` contains `docs/vdlc-cartoon.md`. Proves the link half of spec behaviour 7.
+- [ ] Observable check in Verify: from the approved tag, remove the new `## Cartoon` section from the current reference and assert the remainder equals the approved reference from `## What it does` downward.
+
+**Verify:**
+```bash
+python -m pytest tests/test_readme.py -v
+python - <<'PY'
+import subprocess
+from pathlib import Path
+
+tag = "sdlc/030-vdlc-cartoon-piece-9-the-readme/approved"
+approved = subprocess.check_output(["git", "show", f"{tag}:README.md"], text=True)
+current = Path("README.md").read_text(encoding="utf-8")
+approved_ref = approved[approved.index("## What it does"):]
+current_ref = current[current.index("## What it does"):]
+start = current_ref.index("## Cartoon")
+end = current_ref.index("## Exit codes and costs")
+assert start < end, "Cartoon must be before Exit codes and costs"
+current_ref = current_ref[:start] + current_ref[end:]
+assert current_ref == approved_ref, "engine reference changed outside the allowed Cartoon insertion"
 PY
 ```
 
 **Attempt budget:** 3 failed attempts, then stop and revise this plan instead of retrying.
 
 ## Risks
-- The new H2 sections are placed after `## What it does` instead of before it, or `## Cartoon` is not immediately before `## Exit codes and costs`; caught by `test_h2_headings_in_order` and the Verify comparison script.
-- The Mermaid section accidentally contains a second fenced code block or lacks a required name; caught by `test_how_they_connect_has_one_mermaid_block_naming_all`.
-- The table row regex does not match because the README table formatting differs from the planned backtick-and-pipe shape; caught by `test_skills_table_has_exactly_four_skill_rows`.
-- A skill paragraph is split or renamed so the lead-in test cannot find it; caught by `test_skills_paragraphs_have_all_lead_ins`.
-- The `## Cartoon` insertion changes nearby whitespace or another line below `## What it does`; caught by the `git show` comparison in Verify.
+- The existing `test_h2_headings_in_order()` expected list is the main coupling. If it is replaced instead of extended, existing headings are lost. Phase 1 and Phase 2 both run `python -m pytest tests/test_readme.py -v`.
+- The Mermaid block may be missing, duplicated or missing a required name. Phase 1’s Mermaid test catches this.
+- A skill paragraph may wrap across lines, breaking the one-line lead-in format. Phase 1’s paragraph test catches this.
+- An extra `vdlc-github-` skill row may enter the table. Phase 1’s table test catches this.
+- Inserting `## Cartoon` in the wrong place or changing reference text around it breaks the engine-reference promise. Phase 2’s heading-order test and the approved-tag comparison catch this.
+- Existing README assertions outside the new headings may depend on the old opening. Running `python -m pytest tests/test_readme.py -v` in both phases catches that; the final whole-suite run catches any interaction with other existing tests.
 
 ## Open questions
-- The exact existing H2 expected list in `test_h2_headings_in_order` is not reproduced in Facts; assumption: the builder inserts the four named headings at the stated positions and leaves every other expected entry unchanged.
-- The approved tag must be available to `git show` during Verify; assumption: the pipeline creates `sdlc/030-vdlc-cartoon-piece-9-the-readme/approved` before the build as stated in Feature.
-- No archify setup is present; assumption: the committed diagram is Mermaid text, as the spec allows.
+- The exact prose of the skill paragraphs, Mermaid labels and page-to-film walk is not fixed by the intent. Assumption: the builder writes it from the Piece 9 facts and the skills’ own files in `ly2xxx/vdlc-plugin`; the tests pin only the names, lead-ins, links and directed edges, and human review covers tone.
+- The body of `test_h2_headings_in_order()` is not shown in Facts. Assumption: it holds an ordered list of H2 headings and can be extended in place; if its structure differs, adapt its assertion to the same ordered headings without changing its other checks.
+- The exact new test function name in Facts is absent. Assumption: `test_skills_section_names_every_skill()` is added exactly as named in the spec, plus the additional Phase 1 tests for the table, lead-ins, Mermaid block and walk.
+- No archify setup is present. Assumption: the committed diagram is Mermaid text only.
+- The reference comparison reads `README.md` from the approved tag `sdlc/030-vdlc-cartoon-piece-9-the-readme/approved`. Assumption: that tag exists in the verification checkout, as the Feature section states.
+- There are exactly four skills: `vdlc-github-setup`, `vdlc-github-book`, `vdlc-github-cartoon` and `vdlc-github-show`. Assumption: no other skill is added in this piece.
 
 ## Hand back
 When every phase is built and its Verify block passes:

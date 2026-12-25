@@ -5,7 +5,7 @@ Design: [`docs/vdlc-cartoon.md`](../../docs/vdlc-cartoon.md) · Base branch: `ma
 | Piece | Repository | Feature | Issue | Pull request | Status |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | 1: Share the shows' voice | .vdlc-shows | none, built directly | none | [61](https://github.com/ly2xxx/.vdlc-shows/pull/61) | merged |
-| 2: Read the book and find the people | .vdlc-films | | | | planned |
+| 2: Read the book and find the people | .vdlc-films | `024-vdlc-cartoon-piece-2-read-the` | [166](https://github.com/ly2xxx/.vdlc-films/issues/166) | | building |
 | 3: The added lines | .vdlc-films | | | | planned |
 | 4: The acting plan | .vdlc-films | | | | planned |
 | 5: Voices and sound | .vdlc-films | | | | planned |
@@ -30,3 +30,6 @@ Start piece 2.
 - Piece 1 did not go through the SDLC Pipeline: that repository's pipeline can only quote
   documents of its own default branch, and this design is here. It has no Ollama plan or
   review; its evidence is its tests, and the hosts' lines compared sample by sample.
+- Piece 2: Ollama's first plan guessed what the design left out (the shape of `book.json`,
+  props without a mark) and lost the order of the shapes. The design now has the shapes a
+  prototype proved on all 44 drawings, and the plan was made again.

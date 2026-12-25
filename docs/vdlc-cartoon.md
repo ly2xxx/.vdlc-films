@@ -52,7 +52,9 @@ Read from the code on Dec 25, 2026 (`main` at 419159f; studio and shows `main`).
   `layer`, `panels[]` with `id`, `narration`, `dialogue[]` (`speaker`, `line` in Chinese,
   `gloss` in English), `shot`, `characters`, `props`.
 - A speaker is free text: "Dad", "Sister, possessed", "The creature (field-snail), beside
-  her". `book.json` `cast[]` has `card` and `kit`.
+  her". `cards/characters/<card>.md` and `cards/props/<card>.md` have YAML front
+  matter with `name`; `cards/kit/<card>.svg` is that card's drawing. `book.json` is not
+  needed.
 - `book/illustrations/<panel>.svg`: `viewBox="0 0 800 600"`, only rect, circle, ellipse,
   line, polyline, polygon, path and g.
 - **The person template.** Most people are one `<g transform="translate(…) rotate(…)
@@ -93,19 +95,35 @@ voices. No show changes.
 
 ## Piece 2: Read the book and find the people
 
-`python -m vdlc_cartoon cast films/<film>` writes `cartoon/cast.json`.
+`python -m vdlc_cartoon cast films/<film>` writes `cartoon/cast.json`. Proven in a
+prototype on the three books; build these shapes.
 
-- `vdlc_cartoon/book.py`: the finished book as panels with their words and drawings. No
-  book, or no drawings, exits 2 and says to finish the book first.
-- `vdlc_cartoon/figures.py`: `figures(svg)` finds the person template and gives each
-  person's place, colours, arms and mouth; the rest of the drawing is `background`,
-  `front` and named `props`. It draws the same picture again from those parts.
-- `vdlc_cartoon/cast.py`: who is who. Speakers join their card (`Sister, possessed` →
-  `sister`); a person is named by shirt colour, matched to the kit or to the panels where
-  a card is listed. `cast.json` holds `people`, `voices` and, for each panel, the names.
-  What it can't name is `extra-1`, a `warn` row, and keeps still.
-- An existing `cast.json` is kept, so a person's or Claude's corrections stay.
-- Tests: the three books' counts above; a redrawn picture has the same shapes and colours.
+- `vdlc_cartoon/book.py`: `CartoonInputError(ValueError)`; `read_book(film_path) ->
+  {film, title, logline, panels}`, a panel being `{id, scene (its title), narration,
+  lines: [{speaker, text (the gloss)}], cards, props, drawing (the SVG text)}`. It uses
+  `vdlc.book._read_script` and `_illustration_target`. No book, or a panel without its
+  drawing, raises and says to finish the book.
+- `vdlc_cartoon/figures.py`: `figures(svg) -> {people, props, drawing}`. A person:
+  `{person (1, 2…), label, transform (with its parents'), shirt, skin, hair, arms: {left,
+  right: {elbow, hand}}, mouth, eyes}`. A prop is any other group at the top:
+  `{prop, label, transform, colours}`. `label` comes from `id="who:…"` or `id="prop:…"`.
+  `drawing` is the same picture, nothing moved, with marks to animate it: `data-person`,
+  `data-prop`, `data-part` (`head`, `hair`, `eye`, `mouth`, `face`, `shirt`, `arm-left`,
+  `arm-right`, `hand-left`, `hand-right`) and `data-layer` (`background`, `people`,
+  `front`). `plain(drawing)` takes the marks off again. A shape outside the list in the
+  Facts, or a document type, is a `DrawingError(ValueError)`.
+- `vdlc_cartoon/cast.py`: `cast_film(film_path, root=None)`, `read_cast(film_path)`,
+  `build(book, root)`, `slug`. `cast.json`: `people` `{name: {name (to show)}}`, `voices`
+  `{name: {name, speakers (as the book writes them)}}` with `narrator` first, `panels`
+  `{id: {people: [name of person 1, …], props: [card or ""]}}`.
+- Naming, in this order: its label; a shirt colour only one character's kit has; the
+  shirt of the only person where only one card is listed; the one person left without a
+  name when somebody without a card speaks; else `extra-1`, the same number for the same
+  shirt and hair, with a `warn` row. A second person of one name is `<name>-2`.
+- An existing `cast.json` is kept. `vdlc_cartoon/__main__.py`: commands, exit 0/1/2.
+- Tests run on copies of the three books in `tests/cartoon/studio/**` (a target): 65
+  people in 36 of 44 drawings, every one with a mouth, two arms and two hands; `plain`
+  gives the same shapes; everybody in The Field Snail has a name.
 
 ## Piece 3: The added lines
 

@@ -336,9 +336,26 @@ class Prop(Actor):
                             return path
         return None
 
+    def moved(self, t: float, stage: "Picture") -> tuple[float, float]:
+        """How far it has slid and hopped over the page."""
+        x = y = 0.0
+        for at, cue in self.cues:
+            if cue["do"] in ("slide", "hop") and t >= at:
+                aim = stage.where(cue["to"], self)
+                go = ease((t - at) / (1.6 if cue["do"] == "slide" else 0.6))
+                x, y = x + (aim[0] - self.middle[0] - x) * go, y + (aim[1] - self.middle[1] - y) * go
+        return x, y
+
+    def seen(self, t: float, start: float) -> float:
+        """How long it has been there to look at, in seconds: below 0 before it comes and after it has gone."""
+        comes = max([start, *(at for at, cue in self.cues if cue["do"] in ("appear", "rise", "drop"))])
+        goes = min([math.inf, *(at for at, cue in self.cues if cue["do"] == "vanish")])
+        return t - comes if t < goes else -1.0
+
     def svg(self, t: float, stage: "Picture") -> str:
-        x = y = lift = shake = 0.0
+        lift = shake = 0.0
         shown, stretch = 1.0, 1.0
+        x, y = self.moved(t, stage)
         for at, cue in self.cues:
             do, since = cue["do"], t - at
             if since < 0:
@@ -350,10 +367,7 @@ class Prop(Actor):
                     lift = 260.0
                 continue
             if do in ("slide", "hop"):
-                aim = stage.where(cue["to"], self)
-                far = (aim[0] - self.middle[0], aim[1] - self.middle[1])
-                go = ease(since / (1.6 if do == "slide" else 0.6))
-                x, y = x + (far[0] - x) * go, y + (far[1] - y) * go
+                go = ease(since / 0.6)
                 if do == "hop" and go < 1:
                     y -= math.sin(go * math.pi) * 110
                     stretch = 1 + 0.18 * math.sin(go * math.pi)
@@ -463,6 +477,7 @@ class Picture:
                     self.actors[who].said.append(line)
         self.camera = entry.get("camera") or {"move": "hold", "on": ""}
         self.closer: list[tuple[dict[str, Any], tuple[float, float, float]]] = []   # a line, and the view of who says it
+        self.follow: Prop | None = None   # the camera stays on it while it is there
         self.views = self._views()
 
     def _joined(self) -> list[str | Actor]:
@@ -524,7 +539,9 @@ class Picture:
     def where(self, name: str, asking: Actor) -> tuple[float, float]:
         if name in SIDES:
             x, y = asking.middle
-            return x + SIDES[name][0] * 170, y + SIDES[name][1] * 110
+            wide, tall = (max(at) - min(at) for at in zip(*asking.points))
+            x, y = x + SIDES[name][0] * 170, y + SIDES[name][1] * 110
+            return max(min(x, 790 - wide / 2), 10 + wide / 2), max(min(y, 590 - tall / 2), 10 + tall / 2)   # not off the page
         other = self.actors.get(name)
         if other is None:
             return asking.middle
@@ -543,6 +560,23 @@ class Picture:
         x, y = other.head if isinstance(other, Person) else other.middle
         return x - person.head[0], y - person.head[1]
 
+    def _view(self, x: float, wide: float, top: float, bottom: float) -> tuple[float, float, float]:
+        """A view that keeps what is between top and bottom clear of the captions, and stays on the page."""
+        tall, half = wide * 9 / 16, wide / 2
+        y = (top + bottom) / 2 - 0.42 * tall if bottom - top <= 0.72 * tall else top - 0.05 * tall
+        x = max(400 - self.full / 2 + half, min(400 + self.full / 2 - half, x))
+        return x, max(0.0, min(600 + 0.2 * tall - tall, y)) + tall / 2, wide
+
+    def _cuts(self, near: tuple[float, float, float]) -> bool:
+        """Whether an edge of a view goes through somebody's head."""
+        return any(abs(abs(actor.head[0] - near[0]) - near[2] / 2) < 32 * actor.size for actor in self.actors.values() if isinstance(actor, Person))
+
+    def _on(self, prop: Prop, t: float) -> tuple[float, float, float]:
+        """The close view of a prop, wherever it has got to."""
+        dx, dy = prop.moved(t, self)
+        low, high = min(y for _, y in prop.points), max(y for _, y in prop.points)
+        return self._view(prop.middle[0] + dx, self.full * max(0.4, min(0.9, (high - low) / 0.7 * 16 / 9 / self.full)), low + dy, high + dy)
+
     def _views(self) -> tuple[tuple[float, float, float], tuple[float, float, float], float]:
         """Where the camera starts and ends, as middle and width, and how long it takes."""
         actors = [actor for actor in dict.fromkeys(self.actors.values()) if actor.points]
@@ -553,12 +587,8 @@ class Picture:
         full = 788.0 if cut else 1066.0
         move, long = self.camera["move"], max(1.0, self.end - self.start)
 
-        def view(x: float, wide: float, top: float, bottom: float) -> tuple[float, float, float]:
-            """A view that keeps what is between top and bottom clear of the captions, and stays on the page."""
-            tall, half = wide * 9 / 16, wide / 2
-            y = (top + bottom) / 2 - 0.42 * tall if bottom - top <= 0.72 * tall else top - 0.05 * tall
-            x = max(400 - full / 2 + half, min(400 + full / 2 - half, x))
-            return x, max(0.0, min(600 + 0.2 * tall - tall, y)) + tall / 2, wide
+        self.full = full
+        view = self._view
 
         def around(x: float, share: float) -> tuple[float, float, float]:
             return view(x, full * share, top, bottom)
@@ -569,7 +599,12 @@ class Picture:
             if len(who) == 1:
                 x, y = who[0].head if isinstance(who[0], Person) else who[0].middle
                 low, high = y - 34 * who[0].size, y + 100 * who[0].size
-                self.closer.append((line, view(x, full * max(0.56, min(0.86, (high - low) / 0.72 * 16 / 9 / full)), low, high)))
+                share = max(0.56, min(0.86, (high - low) / 0.72 * 16 / 9 / full))
+                near = view(x, full * share, low, high)
+                while share < 0.86 and self._cuts(near):
+                    share += 0.03
+                    near = view(x, full * share, low, high)
+                self.closer.append((line, near))
 
         middle = (left + right) / 2
         near = around(middle, max(0.74, min(0.92, (right - left) * 1.12 / full), min(0.92, (bottom - top) / 0.74 * 16 / 9 / full)))
@@ -583,19 +618,19 @@ class Picture:
         if move == "close-up":
             actor = self.actors.get(self.camera["on"])
             if actor is not None:
-                ys = [y for _, y in actor.points]
-                low, high = min(ys), max(ys)
-                if isinstance(actor, Person):
-                    x, high = actor.head[0], actor.head[1] + 75 * actor.size
-                    low = actor.head[1] - 34 * actor.size
-                else:
-                    x = actor.middle[0]
-                return around(400, 1.0), view(x, full * max(0.4, min(0.9, (high - low) / 0.7 * 16 / 9 / full)), low, high), min(long, 1.8)
+                if isinstance(actor, Prop):
+                    self.follow = actor
+                    return around(400, 1.0), self._on(actor, self.start), min(long, 1.8)
+                low, high = actor.head[1] - 34 * actor.size, actor.head[1] + 75 * actor.size
+                return around(400, 1.0), view(actor.head[0], full * max(0.4, min(0.9, (high - low) / 0.7 * 16 / 9 / full)), low, high), min(long, 1.8)
         return around(400, 1.0), around(400, 0.96), long
 
     def svg(self, t: float) -> str:
         one, two, long = self.views
         go = ease((t - self.start) / long)
+        if self.follow:
+            two, there = self._on(self.follow, t), self.follow.seen(t, self.start)
+            go = ease(there / long) if there >= 0 else 0.0
         x, y, wide = (a + (b - a) * go for a, b in zip(one, two))
         for line, near in self.closer:
             share = ease((t - line["start"] + 0.3) / 0.5) * (1 - ease((t - line["end"] - 0.15) / 0.6))

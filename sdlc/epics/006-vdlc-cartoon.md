@@ -53,3 +53,5 @@ Build piece 8, and try it on Field Snail.
 - Piece 7: the plan drew the stills before the acting and started `/line` at job 1; the
   design's order is built. The pull request's file, not the comment, says which branch and
   repository a reply belongs to.
+- Piece 8, first real run: a close-up of a thing that comes later or moves showed the empty
+  place. The camera now waits for it and follows it, and nothing slides off the page.

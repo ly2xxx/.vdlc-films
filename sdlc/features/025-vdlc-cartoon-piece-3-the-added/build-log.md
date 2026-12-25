@@ -29,3 +29,13 @@ An added line has a known speaker, few words that a person says, and a film that
 Deviations: none beyond phase 2's.
 
 Checked with `sdlc_stage.py verify --phase 3`: exit code 0.
+
+## Phase 4: Edit, lines_film, retry/fallback and CLI
+
+Status: done.
+
+The command `lines` asks Ollama once, tells it once what it broke, and otherwise films the book's words. The author changes or drops one line with `/line`.
+
+Deviations: after a note `source` is still `ollama`, because Ollama wrote the lines; `edited` means a person did.
+
+Checked with `sdlc_stage.py verify --phase 4 --full`: exit code 0.

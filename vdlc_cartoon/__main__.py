@@ -6,6 +6,7 @@ from vdlc.book import BookInputError
 from vdlc.report import Report
 from vdlc_cartoon.book import CartoonInputError
 from vdlc_cartoon.cast import cast_film
+from vdlc_cartoon.lines import lines_film
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -13,13 +14,21 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     cast = commands.add_parser("cast", help="Name the people in a finished book's drawings.")
     cast.add_argument("film")
+    lines = commands.add_parser("lines", help="Write the film's words: the book's, and short added lines.")
+    lines.add_argument("film")
+    lines.add_argument("--note", default="", help="What to change: the lines are written again.")
+    lines.add_argument("--reply", default="", help='One change: "/line 3 new words" or "/line 3 drop".')
+    lines.add_argument("--force", action="store_true", help="Write them again.")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        report, clean = cast_film(args.film)
+        if args.command == "cast":
+            report, clean = cast_film(args.film)
+        else:
+            report, clean = lines_film(args.film, note=args.note, reply=args.reply, force=args.force)
     except (BookInputError, CartoonInputError) as exc:
         error = Report("VDLC cartoon")
         error.add("fail", "input", str(exc))

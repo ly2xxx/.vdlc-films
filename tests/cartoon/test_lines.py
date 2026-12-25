@@ -1,12 +1,18 @@
 """The film's words: the book word for word, the added lines within their rules, and the author's replies."""
 
+import copy
+import json
+import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+from vdlc_cartoon.__main__ import main
 from vdlc_cartoon.book import CartoonInputError, read_book
-from vdlc_cartoon.cast import build
-from vdlc_cartoon.lines import LinesError, arrange, book_lines, plain_lines, read_script, seconds, sentences, show
+from vdlc_cartoon.cast import build, cast_film
+from vdlc_cartoon.lines import (LinesError, arrange, book_lines, edit, lines_film, lines_prompt, plain_lines, read_script,
+                                seconds, sentences, show)
 
 STUDIO = Path(__file__).parent / "studio"
 BOOK = read_book(STUDIO / "films/002-field-snail")
@@ -136,3 +142,93 @@ def test_a_script_that_is_missing_or_wrong_is_named(tmp_path: Path) -> None:
     (tmp_path / "cartoon/script.json").write_text('{"lines": [{"id": "1"}]}', encoding="utf-8")
     with pytest.raises(CartoonInputError, match="needs lines, each with"):
         read_script(tmp_path)
+
+
+def test_the_prompt_has_the_book_the_people_and_the_authors_wish() -> None:
+    prompt = lines_prompt(BOOK, CAST, "make Mum funnier")
+    assert "4-p3.d1 brother: Seal it in!" in prompt and "panel 4-p2 (in the picture: brother)" in prompt
+    assert "field-snail (Field snail)" in prompt and "The author asks for this change: make Mum funnier" in prompt
+
+
+class Model:
+    """Ollama's place: its answers, one a call."""
+
+    def __init__(self, *answers: Any) -> None:
+        self.answers, self.asked = list(answers), []
+
+    def __call__(self, url: str, headers: dict[str, str], body: dict) -> dict:
+        self.asked.append(body["messages"][0]["content"])
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return {"message": {"content": json.dumps(answer)}}
+
+
+@pytest.fixture
+def film(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    shutil.copytree(STUDIO, tmp_path, dirs_exist_ok=True)
+    monkeypatch.chdir(tmp_path)
+    cast_film("films/002-field-snail")
+    return Path("films/002-field-snail")
+
+
+def test_the_lines_are_written_and_numbered_for_the_author(film: Path) -> None:
+    report, clean = lines_film(film, post_json=Model(version_b()))
+    assert clean and "10 added" in report.markdown() and read_script(film)["source"] == "ollama"
+    words = (film / "cartoon/script.md").read_text(encoding="utf-8")
+    assert "- **6. Field snail:** Ooh. Is that free?" in words and "- **10. Brother and Sister:** No!" in words
+    assert "- **3. Mum:** Why is it so quiet in there?" in words and "- Brother: Seal it in!" in words
+    model = Model()
+    assert lines_film(film, post_json=model)[1] and model.asked == []   # a second run keeps them
+
+
+def test_a_broken_answer_gets_one_more_try_with_the_reason(film: Path) -> None:
+    bad = broken(lambda r: panel(r, "1-p1").pop())
+    model = Model(bad, version_b())
+    assert lines_film(film, post_json=model)[1] and "Your last answer broke a rule: lines of the book are missing: 1-p1.n" in model.asked[1]
+    assert sum(line["added"] for line in read_script(film)["lines"]) == 10
+
+
+@pytest.mark.parametrize("answers", [(OSError("no network"),), ({"panels": []}, {"panels": []}), ({}, KeyError("message"))])
+def test_without_a_good_answer_the_film_has_the_books_words(film: Path, answers: tuple[Any, ...]) -> None:
+    report, clean = lines_film(film, post_json=Model(*answers))
+    script = read_script(film)
+    assert clean and "book's words only" in report.markdown() and script["source"] == "book"
+    assert script["lines"] == plain_lines(BOOK, CAST) and "No added lines" in (film / "cartoon/script.md").read_text(encoding="utf-8")
+
+
+def test_a_note_writes_them_again_and_a_failure_keeps_the_old_ones(film: Path) -> None:
+    lines_film(film, post_json=Model(version_b()))
+    before = (film / "cartoon/script.json").read_text(encoding="utf-8")
+    report, clean = lines_film(film, note="more snail", post_json=Model(OSError("down")))
+    assert not clean and "stay as they were" in report.markdown() and (film / "cartoon/script.json").read_text(encoding="utf-8") == before
+    model = Model(plain())
+    assert lines_film(film, note="more\nsnail " + "x" * 900, post_json=model)[1] and "change: more snail xxx" in model.asked[0]
+    assert len(model.asked[0]) < len(lines_prompt(BOOK, CAST)) + 700 and not any(line["added"] for line in read_script(film)["lines"])
+
+
+def test_the_authors_replies() -> None:
+    script = {"film": "f", "title": "T", "source": "ollama", "lines": arrange(version_b(), BOOK, CAST, [])}
+    before = copy.deepcopy(script)
+    changed = edit(script, "/line 6  Is this\n for me?")
+    assert "- **6. Field snail:** Is this for me?" in show(changed, CAST) and changed["source"] == "edited"
+    dropped = edit(script, "/line 1 drop")
+    assert "- **1. Brother:** Normal?" in show(dropped, CAST) and sum(line["added"] for line in dropped["lines"]) == 9
+    both = edit(dropped, "/line 1 Drop")
+    assert next(line for line in both["lines"] if line["panel"] == "4-p1")["text"] == BOOK["panels"][-3]["narration"]   # one line again
+    assert script == before
+    for reply, why in (("/line 11 Hi", "from 1 to 10"), ("/line 0 Hi", "from 1 to 10"), ("/line x Hi", "write /line"), ("/line 3", "write /line"),
+                       ("/line 3 Hello Pixar", "blocked term"), ("/line 3 " + "word " * 13, "more than 12 words")):
+        with pytest.raises(LinesError, match=why):
+            edit(script, reply, ["pixar"])
+
+
+def test_the_command(film: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr("vdlc_cartoon.lines.slow_post", Model(version_b()))
+    assert main(["lines", str(film)]) == 0 and "10 added" in capsys.readouterr().out
+    assert main(["lines", str(film), "--reply", "/line 2 drop"]) == 0 and "9. Brother and Sister" in (film / "cartoon/script.md").read_text(encoding="utf-8")
+    assert main(["lines", str(film), "--reply", "/line 99 drop"]) == 1 and "there is no added line 99" in capsys.readouterr().out
+    (film / "cartoon/script.json").write_text("{}", encoding="utf-8")
+    assert main(["lines", str(film)]) == 2 and "needs lines" in capsys.readouterr().out
+    (film / "cartoon/cast.json").unlink()
+    assert main(["lines", str(film)]) == 2 and "run the cast step first" in capsys.readouterr().out

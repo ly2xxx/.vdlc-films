@@ -274,6 +274,19 @@ def edit(script: dict[str, Any], reply: str, terms: list[str] | tuple[str, ...] 
     return script | {"source": "edited", "lines": _number(_join([dict(line) for line in lines]))}
 
 
+def edits(script: dict[str, Any], reply: str, terms: list[str] | tuple[str, ...] = ()) -> dict[str, Any]:
+    """Several /line rows, whose numbers are those the author sees: so the last line changes first."""
+    rows = [row for row in reply.replace("\r", "").splitlines() if row.strip()]
+    numbers = [re.match(r"\s*/line\s+(\d{1,3})\s", row) for row in rows]
+    if len(rows) < 2 or not all(numbers):
+        return edit(script, reply, terms)
+    if len({int(number[1]) for number in numbers if number}) < len(rows):
+        raise LinesError("one line is changed twice")
+    for _, row in sorted(((int(number[1]), row) for number, row in zip(numbers, rows) if number), reverse=True):
+        script = edit(script, row, terms)
+    return script
+
+
 def read_script(film_path: str | Path) -> dict[str, Any]:
     path = Path(film_path) / "cartoon" / "script.json"
     try:
@@ -303,7 +316,7 @@ def lines_film(film_path: str | Path, note: str = "", reply: str = "", force: bo
     report = Report(f"VDLC cartoon lines: {film_path}")
     if reply:
         try:
-            script = edit(read_script(film), reply, terms)
+            script = edits(read_script(film), reply, terms)
         except LinesError as exc:
             report.add("fail", "reply", str(exc))
             return report, False

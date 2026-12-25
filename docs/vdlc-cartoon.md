@@ -169,5 +169,8 @@ they connect, for a reader who has never seen the project.
 - One diagram of the connections: skills, workflows, engines, the studio and what passes
   between them. Drawn with the archify skill where the session has it, else as Mermaid,
   which GitHub shows by itself.
-- The engine's own reference (inputs, variables, local commands) stays, below that.
+- The headings, in this order, above the reference: `## The skills` (a table and a short
+  paragraph for each), `## How they connect` (the diagram), `## From a page to a film`.
+- The engine's own reference (inputs, variables, local commands) stays word for word, below
+  that, from `## What it does`, with a new `## Cartoon` before `## Exit codes and costs`.
   `tests/test_readme.py` keeps passing, with a check that every skill is named.

@@ -11,7 +11,7 @@ Design: [`docs/vdlc-cartoon.md`](../../docs/vdlc-cartoon.md) · Base branch: `ma
 | 5: Voices and sound | .vdlc-films | `027-vdlc-cartoon-piece-5-voices-and` | [191](https://github.com/ly2xxx/.vdlc-films/issues/191) | [196](https://github.com/ly2xxx/.vdlc-films/pull/196) | merged |
 | 6: The film | .vdlc-films | `028-vdlc-cartoon-piece-6-the-film` | [198](https://github.com/ly2xxx/.vdlc-films/issues/198) | [203](https://github.com/ly2xxx/.vdlc-films/pull/203) | merged |
 | 7: The workflow | .vdlc-films, yang_film_studio | `029-vdlc-cartoon-piece-7-the-workflow` | [205](https://github.com/ly2xxx/.vdlc-films/issues/205) | [210](https://github.com/ly2xxx/.vdlc-films/pull/210) | merged |
-| 8: The skill | vdlc-plugin | | | | planned |
+| 8: The skill | vdlc-plugin | none, built directly | none | [8](https://github.com/ly2xxx/vdlc-plugin/pull/8) | merged |
 | 9: The README | .vdlc-films | | | | planned |
 
 Status is one of: `planned`, `building` (the run has started), `in review` (the
@@ -23,7 +23,7 @@ added piece 9.
 
 ## Next
 
-Build piece 8, and try it on Field Snail.
+Build piece 9.
 
 ## Deviations and follow-ups
 
@@ -59,3 +59,7 @@ Build piece 8, and try it on Field Snail.
   (`---`) is left out now, and a row that is no `/line` is named.
 - Piece 8: somebody drawn elsewhere who speaks from behind a door is no longer taken for the
   picture's creature, and the camera finds a speaking thing where it has moved to.
+- Piece 8: Field Snail went from the book to a video of 2:28 through the studio's workflow,
+  [pull request 181](https://github.com/ly2xxx/yang_film_studio/pull/181). Claude looked at two
+  moments of every line before filming, not at the video itself: the artifact can't be
+  downloaded from a cloud session. Yang listens and compares it with the test.

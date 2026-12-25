@@ -6,7 +6,7 @@ Design: [`docs/vdlc-cartoon.md`](../../docs/vdlc-cartoon.md) · Base branch: `ma
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | 1: Share the shows' voice | .vdlc-shows | none, built directly | none | [61](https://github.com/ly2xxx/.vdlc-shows/pull/61) | merged |
 | 2: Read the book and find the people | .vdlc-films | `024-vdlc-cartoon-piece-2-read-the` | [166](https://github.com/ly2xxx/.vdlc-films/issues/166), [168](https://github.com/ly2xxx/.vdlc-films/issues/168) | [176](https://github.com/ly2xxx/.vdlc-films/pull/176) | merged |
-| 3: The added lines | .vdlc-films | | | | planned |
+| 3: The added lines | .vdlc-films | `025-vdlc-cartoon-piece-3-the-added` | [178](https://github.com/ly2xxx/.vdlc-films/issues/178) | [183](https://github.com/ly2xxx/.vdlc-films/pull/183) | merged |
 | 4: The acting plan | .vdlc-films | | | | planned |
 | 5: Voices and sound | .vdlc-films | | | | planned |
 | 6: The film | .vdlc-films | | | | planned |
@@ -23,7 +23,7 @@ added piece 9.
 
 ## Next
 
-Build piece 3.
+Build piece 4.
 
 ## Deviations and follow-ups
 
@@ -38,3 +38,8 @@ Build piece 3.
   disagree follow the design's order (label, shirt, card, speaker) without a conflict rule;
   a speaker without a card gets a name and a voice. Ollama's review could not see the code
   behind the 44 drawings of the diff, so the code has no second reading but its tests.
+- Piece 3: Ollama's review wanted book lines never to move or carry a mood; the design lets
+  a spoken line move within its scene, as Yang's version B does. After a note `source` stays
+  `ollama`. Three of its remarks were right and are fixed after the merge: a speaker missing
+  from a hand-edited `cast.json` is named instead of a crash, `www.` links are refused, and a
+  line over 90 characters says so.

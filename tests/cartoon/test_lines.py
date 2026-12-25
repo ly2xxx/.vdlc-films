@@ -98,10 +98,13 @@ def test_the_book_stays_whole_and_in_order(change: Any, why: str) -> None:
 
 @pytest.mark.parametrize(("change", "why"), [
     (lambda r: panel(r, "4-p1").append(new("sister", "One more.")), "6 added lines"),
-    (lambda r: panel(r, "1-p1").append(new("sister", "one two three four five six seven eight nine ten eleven twelve thirteen")), "more than 12 words"),
+    (lambda r: panel(r, "1-p1").append(new("sister", "one two three four five six seven eight nine ten eleven twelve thirteen")), "at most 12 words"),
     (lambda r: panel(r, "1-p1").append(new("sister", " ")), "no words"),
     (lambda r: panel(r, "1-p1").append(new("sister", "Look [she points] there")), "not something a person says"),
     (lambda r: panel(r, "1-p1").append(new("sister", "妈妈来了")), "not something a person says"),
+    (lambda r: panel(r, "1-p1").append(new("sister", "See www.example.com")), "not something a person says"),
+    (lambda r: panel(r, "1-p1").append(new("sister", "Aa" * 46)), "or 90 characters"),
+    (lambda r: panel(r, "1-p1").append(new("extra-1", "Hi.")), "nobody is called|no name"),
     (lambda r: panel(r, "1-p1").append(new("sister", "I love Pixar.")), "blocked term pixar"),
     (lambda r: panel(r, "1-p1").append(new("", "Hi.")), "no speaker"),
     (lambda r: panel(r, "1-p1").append(new("narrator", "Hi.")), "reads the book only"),
@@ -133,6 +136,11 @@ def test_the_books_words_alone() -> None:
 def test_an_empty_narration_or_line_makes_no_line() -> None:
     book = {"panels": [{"id": "p1", "narration": " ", "lines": [{"speaker": "Sister", "text": ""}]}]}
     assert book_lines(book, {"Sister": "sister"}) == []
+
+
+def test_a_speaker_whom_the_cast_forgot_is_named() -> None:
+    with pytest.raises(CartoonInputError, match="cast.json has no voice for 'Brother'"):
+        book_lines(BOOK, {name: who for name, who in WHO.items() if name != "Brother"})
 
 
 def test_a_script_that_is_missing_or_wrong_is_named(tmp_path: Path) -> None:
@@ -218,7 +226,7 @@ def test_the_authors_replies() -> None:
     assert next(line for line in both["lines"] if line["panel"] == "4-p1")["text"] == BOOK["panels"][-3]["narration"]   # one line again
     assert script == before
     for reply, why in (("/line 11 Hi", "from 1 to 10"), ("/line 0 Hi", "from 1 to 10"), ("/line x Hi", "write /line"), ("/line 3", "write /line"),
-                       ("/line 3 Hello Pixar", "blocked term"), ("/line 3 " + "word " * 13, "more than 12 words")):
+                       ("/line 3 Hello Pixar", "blocked term"), ("/line 3 " + "word " * 13, "at most 12 words")):
         with pytest.raises(LinesError, match=why):
             edit(script, reply, ["pixar"])
 

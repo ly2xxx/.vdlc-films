@@ -84,6 +84,13 @@ Read from the code on Dec 25, 2026 (`main` at 419159f; studio and shows `main`).
   `cast.cast_film`, `read_cast`, `build` and `slug`, `CartoonInputError`, `DrawingError`,
   the command `cast`. Tests share `tests/cartoon/studio/`, copies of the three books and
   the cards; `vdlc.ollama` is imported through `vdlc.book`.
+- Piece 3, `vdlc_cartoon/lines.py`: `script.json` = `{film, title, source (ollama, book,
+  edited), lines: [{id ("4-p1-2"), panel, who, text, mood, added}]}`, where `who` is a name
+  of `cast.json`, `brother+sister` or `narrator`, and `mood` is `happy`, `excited`,
+  `shock`, `deadpan` or ""; `script.md` numbers the added lines. `read_script(film)`,
+  `book_lines`, `arrange`, `plain_lines(book, cast)`, `seconds(lines)`, `show(script, cast)`,
+  `edit(script, reply, terms)`, `slow_post` (300 seconds), `LinesError`, the command `lines`
+  (`--note`, `--reply`, `--force`).
 
 ## Piece 1: Share the shows' voice
 
@@ -95,32 +102,7 @@ Merged; see Done.
 
 ## Piece 3: The added lines
 
-`python -m vdlc_cartoon lines films/<film> [--note TEXT] [--reply "/line …"] [--force]`
-writes `cartoon/script.json` and `script.md`. Proven in a prototype; build these shapes.
-
-- `vdlc_cartoon/lines.py`. `script.json`: `{film, title, source (ollama, book, edited),
-  lines: [{id ("4-p1-2"), panel, who, text, mood, added}]}`. `who` is a name of
-  `cast.json`, two as `brother+sister`, or `narrator`. `mood`: `happy`, `excited`,
-  `shock`, `deadpan` or "".
-- `book_lines(book, who)` cuts narration between sentences only and numbers the book's
-  lines `<panel>.n1`, `<panel>.d1`. The model answers `{"panels": [{"id", "lines":
-  [{"say": "4-p1.n1"} or {"who", "text", "mood"}]}]}`: it never repeats the book's words,
-  so they cannot change.
-- `arrange(reply, book, cast, terms)` gives the lines or `LinesError` with the first
-  broken rule: every panel once, in order; every book line once; narration in its panel
-  and in order; a spoken line in its scene; at most 5 added lines a panel, 12 words and
-  90 characters each; no markup, Chinese, link, planning note or blocked term; a known
-  speaker, two of them, or one unseen voice in the film whose name the story says; never
-  `extra-N` or `narrator`; `seconds(lines)` at most 1.6 times the book's alone.
-- `lines_film(film_path, note="", reply="", force=False, post_json=None, root=None)`: one
-  retry with the reason, then the book's words only and a `warn` row. An existing script
-  is kept, unless there is a note or `--force`; a note that fails keeps it too, exit 1.
-  Its own `slow_post` waits 300 seconds, `vdlc`'s 60 is too short for a book.
-- `edit(script, reply, terms=())` for `/line 3 new words` and `/line 3 drop`; `show(script,
-  cast)` is `script.md`, the added lines numbered through the film; `plain_lines`,
-  `read_script(film_path)`.
-- Tests in `tests/cartoon/test_lines.py`, on The Field Snail: Yang's ten lines of version
-  B pass; each rule broken once; the retry; the fallback; every reply.
+Merged; see Done.
 
 ## Piece 4: The acting plan
 
@@ -148,31 +130,57 @@ Proven in a prototype; build these shapes.
 
 ## Piece 5: Voices and sound
 
-`python -m vdlc_cartoon voices` and `sound` write WAV files and `timeline.json` outside
-the repository's tracked files.
+`python -m vdlc_cartoon voices films/<film> [--out DIR]`, then `sound`, write to
+`cartoon-work/<film>/`, which `.gitignore` names. Proven in a prototype; build these shapes.
 
-- `vdlc_cartoon/voices.py`: a voice for each name, from `cast.json`, else by role:
-  narrator `bm_george`, then different voices for each. `small`, `muffled` and `deep`
-  change one. Each line's sound, mouth and words come from piece 1.
-- `vdlc_cartoon/sound.py`: made from noise and tones like the shows', no samples:
-  `footsteps`, `door`, `clunk`, `slither`, `whoosh`, `splash`, `engine`, `birds`,
-  `traffic`, and quiet music, `tense` or `warm`. The mix ends through `film.loud`.
-- `requirements-cartoon.txt`, and `.github/workflows/cartoon-tests.yml`: the pinned shows
-  engine and these tests, on pull requests.
-- Tests: with a faked voice: order, gaps, overlaps, length, nothing clipped.
+- `vdlc_cartoon/timeline.py`, plain Python: `work_folder(film_path, out)`, `FPS` 24,
+  `moment(line, at)` (a word's second), `timeline(script, recorded, acting) -> {title, end,
+  seconds, frames, panels: [{id, start, end}], lines: [script's line + start, end, parts],
+  sounds: [{at, sound}]}`; 2.4 s title, 0.7 s before the first line, 0.9 s between
+  pictures, 3 s end card. `silent(script)` stands in for `voices.json` before recording.
+- `vdlc_cartoon/voices.py`: `choose(script, cast, root) -> {name: {voice, pace, change}}`:
+  `cast.json`'s own `voice`, `pace`, `change`, else narrator `bm_george` at 0.92, a woman's
+  or man's voice by the card's prompt, a prop's card `small`, an unseen person `muffled`;
+  all different. `change`: "", `small`, `deep`, `muffled`. `speakers(voices)` loads
+  Kokoro once; `record(script, voices, speak, folder)` writes `voice/<line>.wav`;
+  `voices_film(film_path, out, root, speak)` writes `voices.json` = `{voices, lines: {id:
+  {seconds, parts: [{text, start, end}]}}}`.
+- `vdlc_cartoon/sound.py`: `SOUNDS`, one function for each of piece 4's sounds, made from
+  noise and tones; quiet music, darker where the words are; `mix(plan, folder)` gives the
+  sound through `film.loud` and each line its `first` frame and `mouth`; `sound_film`
+  writes `sound.wav` and `timeline.json`.
+- `requirements-cartoon.txt`: `-r requirements.txt` and exact numpy, scipy, soundfile,
+  kokoro-onnx, playwright. `__main__.py` imports these modules only for their commands.
+- `.github/actions/cartoon-prepare/action.yml`: Python 3.12, those packages, the shows'
+  engine at the commit it names, `PYTHONPATH`, and with `tools: true` ffmpeg.
+  `.github/workflows/cartoon-tests.yml` uses it for `python -m pytest -q tests/cartoon`, on
+  pull requests and on `main` and `feature/**`.
+- Tests: `test_timeline.py` in the usual suite; `test_voices.py` skips without the packages
+  and hums instead of speaking: different voices, `cast.json` first, every sentence kept,
+  order, gaps, nothing clipped, each sound short, quiet and the same every time.
 
 ## Piece 6: The film
 
-`python -m vdlc_cartoon film films/<film>` makes `<story-name>-cartoon.mp4`.
+`python -m vdlc_cartoon film films/<film> [--out DIR] [--stills]`. Proven in a prototype.
 
-- `vdlc_cartoon/stage.py`: `svg(t)`: the drawing at any moment: background widened to
-  16:9, props, people posed by the plan, captions with the spoken word lit and the
-  speaker's name, a title card and an end card.
-- `vdlc_cartoon/frames.py`: Chrome draws the frames on 4 pages at once;
-  `vdlc_shows.film.render` joins them with the sound.
-- `--stills`: one picture for each panel, for the pull request, without the voices.
-- Tests: `svg(t)` is valid and inside the frame for every panel of the three books;
-  captions fit two lines; the talking mouth moves only for the speaker.
+- `vdlc_cartoon/stage.py`, with Pillow and no browser: `Stage(book, cast, acting,
+  plan).svg(t)` is what stands in the 1280 by 720 frame at second `t`. Backgrounds go on
+  past the page's sides and foot, so that captions leave people free; where something ends
+  at the page's edge the camera stays on the page. People whom the book ends at the waist
+  get legs down to what they stand behind. Everybody breathes, blinks and turns; the
+  speaker's mouth follows the sound; `extra-N` keeps still. In a conversation the camera
+  leans in on who speaks. A look lasts until the next look or 0.3 s after its line, a face
+  until the next face. A thing with two eyes and a mouth that nobody named takes the one
+  speaker of `cast.json` who is missing from the picture.
+- Captions: at most two rows, the spoken word lit, the speaker's name above; a title card
+  and an end card; the font is reportlab's `VeraBd.ttf`.
+- `vdlc_cartoon/frames.py`: `shoot(stage, moments)` draws on 4 pages of Chrome
+  (`channel="chrome"`, or `VDLC_CHROME`'s path); `stills_film` writes
+  `films/<film>/cartoon/stills/<panel>.jpg` without any sound; `film_film` writes
+  `<story-name>-cartoon.mp4` through `vdlc_shows.film.render`.
+- Tests: `test_stage.py` on every half second of the three books: valid, on the page, heads
+  whole, captions fit, only the speaker talks, each cue does what it says; `test_frames.py`
+  with the drawing faked, and once with Chrome where it is installed.
 
 ## Piece 7: The workflow
 

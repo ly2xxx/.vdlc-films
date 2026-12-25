@@ -9,3 +9,13 @@ Status: done.
 Deviations: the names are `check_map`, `check_repo`, `read_map`, `write_map`, `claims`, `locate`, `walk`, `usable`. A missing or unreadable map.json is an input error (exit 2), like the other missing inputs. When every quote is still there but on another line, check writes the new line numbers; otherwise it writes nothing. A word needs no quote, but the repository must use it.
 
 Checked with `sdlc_stage.py verify --phase 1`: exit code 0.
+
+## Phase 2: Three-call map pipeline and `map` command
+
+Status: done.
+
+`python -m vdlc_explain map [--focus F] [--note TEXT]` makes three calls: which files to read, the map, and whether each quote shows its claim. A broken rule gets one retry with the reasons.
+
+Deviations: `chat`'s `post_json` is the function that sends, not a schema, so tests pass a `Model` there. The function is `map_repo`. `left_out` holds sentences for the owner, not claim names. A map whose traveller is refused still stands. A folder path of an outside part is not explained. The map's repository name comes from GITHUB_REPOSITORY or the remote.
+
+Checked with `sdlc_stage.py verify --phase 2`: exit code 0.

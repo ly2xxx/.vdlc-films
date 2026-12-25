@@ -3,7 +3,7 @@
 import argparse
 
 from vdlc.report import Report
-from vdlc_explain.map import check_repo
+from vdlc_explain.map import check_repo, map_repo
 from vdlc_explain.scan import ExplainInputError, scan
 
 
@@ -15,11 +15,16 @@ def build_parser() -> argparse.ArgumentParser:
     look.add_argument("--focus", default="", help="Only this folder is to be explained.")
     look.add_argument("--read", nargs="+", metavar="PATH", help="Files to read in full, too.")
     look.add_argument("--out", help="A file for the outline.")
+    draw = commands.add_parser("map", help="What it is for, its parts and the way through, each with a quote: docs/explain/map.json. Needs OLLAMA_API_KEY.")
+    draw.add_argument("--focus", default="", help="Only this folder is to be explained.")
+    draw.add_argument("--note", default="", help="What to change in the map that is there.")
     commands.add_parser("check", help="Is every quote of the map still in the code? Needs no key.")
     return parser
 
 
 def run(args: argparse.Namespace) -> tuple[Report, bool]:
+    if args.command == "map":
+        return map_repo(args.root, args.focus, args.note)
     if args.command == "check":
         return check_repo(args.root)
     return scan(args.root, args.focus, args.read, args.out)

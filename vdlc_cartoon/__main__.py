@@ -8,6 +8,7 @@ from vdlc_cartoon.acting import acting_film
 from vdlc_cartoon.book import CartoonInputError
 from vdlc_cartoon.cast import cast_film
 from vdlc_cartoon.lines import lines_film
+from vdlc_cartoon.request import output, request_run
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -29,13 +30,17 @@ def build_parser() -> argparse.ArgumentParser:
         step.add_argument("--out", help="Where the sound and the video go; cartoon-work/<film> without it.")
         if name == "film":
             step.add_argument("--stills", action="store_true", help="Only a picture of each panel, in films/<film>/cartoon/stills; needs no sound.")
+    request = commands.add_parser("request", help="In GitHub Actions: what this run is asked to do.")
+    request.add_argument("--pull", help="A file with the pull request, as GitHub's API gives it, when the run answers a reply.")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        if args.command == "cast":
+        if args.command == "request":
+            report, clean = request_run(args.pull)
+        elif args.command == "cast":
             report, clean = cast_film(args.film)
         elif args.command == "acting":
             report, clean = acting_film(args.film, force=args.force)
@@ -55,8 +60,11 @@ def main(argv: list[str] | None = None) -> int:
         error = Report("VDLC cartoon")
         error.add("fail", "input", reason)
         error.emit()
+        output({"problem": reason})
         return 2
     report.emit()
+    if not clean:
+        output({"problem": "; ".join(row.note for row in report.rows if row.status == "fail")})
     return 0 if clean else 1
 
 

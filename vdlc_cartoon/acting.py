@@ -1,0 +1,94 @@
+"""Plan what moves: a camera for each picture and cues tied to the film's lines, in cartoon/acting.json."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+from vdlc_cartoon.book import CartoonInputError
+
+CAMERAS = ("hold", "push-in", "pull-back", "pan-left", "pan-right", "close-up")
+FACES = ("calm", "smile", "worried", "scared", "sly")
+SIDES = ("left", "right", "up", "down", "camera")
+PERSON = {"look": "a name or a side", "face": "one of " + ", ".join(FACES), "point": "a name or a side",
+          "reach": "a name or a side", "shake": "", "walk-in": "left or right", "walk-out": "left or right"}
+PROP = {"slide": "a name or a side", "hop": "a name or a side", "shake": "", "rise": "", "drop": "", "appear": "", "vanish": ""}
+SOUNDS = ("footsteps", "door", "clunk", "slither", "whoosh", "splash", "engine", "birds", "traffic")
+MAX_CUES = 8   # a picture
+
+
+class ActingError(ValueError):
+    pass
+
+
+def cast_of(panel: str, cast: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """The people and the props a cue may name in this picture. A prop is its card, or prop-1, prop-2, …"""
+    found = cast["panels"].get(panel, {})
+    people = [name for name in found.get("people", []) if not name.startswith("extra-")]
+    props = [f"prop-{number}" for number, _ in enumerate(found.get("props", []), start=1)]
+    return people, props + [name for name in dict.fromkeys(found.get("props", [])) if name and name not in people]
+
+
+def check(plan: Any, script: dict[str, Any], cast: dict[str, Any]) -> dict[str, Any]:
+    """The plan with every picture, or ActingError with the first thing in it that can't be played."""
+    lines: dict[str, list[dict[str, Any]]] = {}
+    for line in script["lines"]:
+        lines.setdefault(line["panel"], []).append(line)
+    if not isinstance(plan, dict) or not isinstance(plan.get("panels"), dict):
+        raise ActingError('the plan needs "panels"')
+    unknown = [name for name in plan["panels"] if name not in lines]
+    if unknown:
+        raise ActingError(f"there is no picture {unknown[0]!r}")
+    panels = {}
+    for name in lines:
+        entry = plan["panels"].get(name) or {}
+        if not isinstance(entry, dict) or not isinstance(entry.get("cues", []), list):
+            raise ActingError(f"{name} needs a camera and a list of cues")
+        people, props = cast_of(name, cast)
+        camera = entry.get("camera") or {"move": "hold"}
+        if not isinstance(camera, dict) or camera.get("move") not in CAMERAS:
+            raise ActingError(f"{name}: the camera is one of {', '.join(CAMERAS)}")
+        on = camera.get("on") or ""
+        if camera["move"] == "close-up" and on not in people + props:
+            raise ActingError(f"{name}: a close-up needs somebody in the picture, not {on!r}")
+        if len(entry.get("cues", [])) > MAX_CUES:
+            raise ActingError(f"{name} has more than {MAX_CUES} cues")
+        cues = [_cue(cue, name, lines[name], people, props) for cue in entry.get("cues", [])]
+        panels[name] = {"camera": {"move": camera["move"], "on": on if camera["move"] == "close-up" else ""}, "cues": cues}
+    return panels
+
+
+def _cue(cue: Any, panel: str, lines: list[dict[str, Any]], people: list[str], props: list[str]) -> dict[str, str]:
+    if not isinstance(cue, dict) or not all(isinstance(value, str) for value in cue.values()):
+        raise ActingError(f"{panel}: a cue is an object of words")
+    line = next((line for line in lines if line["id"] == cue.get("line")), None)
+    if line is None:
+        raise ActingError(f"{panel}: there is no line {cue.get('line')!r}")
+    at = cue.get("at") or "start"
+    if at not in ("start", "end") and at.lower() not in line["text"].lower():
+        raise ActingError(f"{panel}: {at!r} is not said in line {line['id']}")
+    who, do, to = cue.get("who", ""), cue.get("do", ""), cue.get("to") or ""
+    if who == "room":
+        if do != "sound" or to not in SOUNDS:
+            raise ActingError(f"{panel}: the room has only a sound: {', '.join(SOUNDS)}")
+    elif who in people or who in props:
+        able = PERSON if who in people else PROP
+        if do not in able:
+            raise ActingError(f"{panel}: {who} can't {do!r}, only {', '.join(able)}")
+        wanted = able[do]
+        if (wanted.startswith("one of") and to not in FACES) or (wanted == "left or right" and to not in SIDES[:2]) or (
+                wanted.startswith("a name") and (to == who or to not in (*people, *props, *SIDES))) or (not wanted and to):
+            raise ActingError(f"{panel}: {who} {do} needs {wanted or 'nothing more'}, not {to!r}")
+    else:
+        raise ActingError(f"{panel}: {who!r} is not in the picture")
+    return {"line": line["id"], "at": at, "who": who, "do": do, "to": to}
+
+
+def read_acting(film_path: str | Path, script: dict[str, Any], cast: dict[str, Any]) -> dict[str, Any]:
+    """cartoon/acting.json's pictures, checked against today's lines: people and Claude edit this file."""
+    path = Path(film_path) / "cartoon" / "acting.json"
+    try:
+        return check(json.loads(path.read_text(encoding="utf-8")), script, cast)
+    except FileNotFoundError:
+        raise CartoonInputError(f"missing {path}; run the acting step first") from None
+    except (OSError, ValueError) as exc:
+        raise CartoonInputError(f"{path}: {exc}") from None

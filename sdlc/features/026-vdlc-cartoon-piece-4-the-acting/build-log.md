@@ -1,0 +1,11 @@
+# Build log
+
+## Phase 1: Validation and file reading
+
+Status: done.
+
+`check` gives every picture's camera and cues, or names the first thing that can't be played; `read_acting` checks an edited file again.
+
+Deviations: `cast_of` gives the people and the things that may be named, and `check` gives the plan, as the design says; the plan's open questions are settled by the design and the files: the sounds are the nine of piece 5, `cast.json` has `panels.<id>.people` and `props`, a picture left out is a still one. The tests have names of their own; each behaviour is in one of them.
+
+Checked with `sdlc_stage.py verify --phase 1`: exit code 0.

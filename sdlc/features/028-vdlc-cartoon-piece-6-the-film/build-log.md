@@ -19,3 +19,13 @@ Captions in at most two rows with the spoken word lit and the speaker's name abo
 Deviations: the order of phases 1 and 2, as phase 1 says. A caption row is as long as fits in 1040 pixels, measured with the font, not 18 characters.
 
 Checked with `sdlc_stage.py verify --phase 2`: exit code 0.
+
+## Phase 3: Chrome shooting and review stills
+
+Status: done.
+
+`vdlc_cartoon/frames.py`: `shoot(stage, moments)` draws on up to four pages of Chrome at once, and `stills_film` writes a picture of every panel without any sound.
+
+Deviations: `shoot` takes the moments with the files to write and leaves the pictures on the disk, because a two-minute film has 3,000 frames; four pages draw at the same time instead of in turn; a still is taken 60 per cent into its picture, when everybody is in place, not at its first moment, which can be dark.
+
+Checked with `sdlc_stage.py verify --phase 3`: exit code 0.

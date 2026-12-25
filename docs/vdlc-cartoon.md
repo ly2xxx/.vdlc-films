@@ -40,7 +40,7 @@ of films. The shows' code is imported at a pinned commit, never copied.
 - **Shape**: one module per step with `<step>_film(film_path, …) -> tuple[Report, bool]`,
   a command in `vdlc_cartoon/__main__.py`, exit 0/1/2, model calls only through
   `vdlc.ollama.chat`, blocked terms through `vdlc.lint`.
-- **Tests**: `tests/cartoon/test_<module>.py`, no network, no keys, no voice model, no
+- **Tests**: `tests/cartoon/test_<module>.py` (a package: `__init__.py` is there), no network, no keys, no voice model, no
   browser. Tests that need numpy or the shows engine run in `cartoon-tests.yml` (piece 5).
 - **Never in scope**: Chinese voices, YouTube, paid pictures or video, Gemini.
 

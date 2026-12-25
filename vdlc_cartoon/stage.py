@@ -633,6 +633,11 @@ class Picture:
             go = ease(there / long) if there >= 0 else 0.0
         x, y, wide = (a + (b - a) * go for a, b in zip(one, two))
         for line, near in self.closer:
+            speaker = self.actors.get(line["who"])
+            if isinstance(speaker, Prop):   # it may have moved since
+                dx, dy = speaker.moved(t, self)
+                sx, sy = speaker.middle
+                near = self._view(sx + dx, near[2], sy + dy - 34 * speaker.size, sy + dy + 100 * speaker.size)
             share = ease((t - line["start"] + 0.3) / 0.5) * (1 - ease((t - line["end"] - 0.15) / 0.6))
             x, y, wide = (a + (b - a) * share for a, b in zip((x, y, wide), near))
         inside = "".join(piece if isinstance(piece, str) else piece.svg(t, self) for piece in self.pieces)
@@ -651,7 +656,7 @@ class Stage:
         panels, trousers = {panel["id"]: panel for panel in book["panels"]}, {}
         for _ in range(2):   # once to learn everybody's trousers, once with them
             self.pictures = [Picture(panels[entry["id"]], cast["panels"].get(entry["id"], {}), acting.get(entry["id"], {}), entry["start"], entry["end"],
-                                     [line for line in plan["lines"] if line["panel"] == entry["id"]], trousers, set(cast["voices"]) - {"narrator"}) for entry in plan["panels"]]
+                                     [line for line in plan["lines"] if line["panel"] == entry["id"]], trousers, set(cast["voices"]) - {"narrator", *cast["people"]}) for entry in plan["panels"]]
         self.scenes = [panels[entry["id"]]["scene"] for entry in plan["panels"]]
         self.seconds = plan["seconds"]
         self.fonts: dict[int, Any] = {}

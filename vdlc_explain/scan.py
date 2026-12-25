@@ -92,3 +92,47 @@ def files(root: str | Path) -> list[str]:
         if path and about.startswith("100") and _wanted(path) and _text(root / path) is not None:
             found.add(path)
     return sorted(found)
+
+
+def mask(text: str) -> str:
+    """The text without what looks like a key, a token or a password. It knows the usual ones, not every one."""
+    def named(match: re.Match[str]) -> str:
+        value = match.group(2)
+        bare = value.strip("\"'")
+        if value[0] in "\"'":
+            hide = " " not in bare and not re.match(r"[$<{%]|https?://", bare) and not re.fullmatch(r"[A-Z][A-Z0-9_]*|[a-z]+(?:[ ./_-][a-z]+)*", bare)
+        else:   # without quotes it is mostly code: hide only what no name looks like
+            hide = bool(re.search(r"\d", bare) and re.search(r"[A-Za-z]", bare)) and not re.fullmatch(r"[A-Za-z_]\w{0,24}(?:\.\w+)*", bare)
+        return match.group(1) + (value[0] + HIDDEN + value[0] if value[0] in "\"'" else HIDDEN) if hide else match.group(0)
+
+    def long(match: re.Match[str]) -> str:
+        word = match.group(0)
+        mixed = sum(letter.isdigit() for letter in word) >= 4 and re.search(r"[a-z]", word) and re.search(r"[A-Z]", word)
+        return HIDDEN if mixed else word
+
+    return LONG.sub(long, NAMED.sub(named, LOGIN.sub(rf"\1{HIDDEN}\3", KEYS.sub(HIDDEN, text))))
+
+
+def read(root: str | Path, paths: list[str]) -> str:
+    """The first FILES of these files in full, with line numbers; READ characters in all."""
+    root = Path(root)
+    known, wanted = set(files(root)), list(dict.fromkeys(paths))
+    wrong = [path for path in wanted if path not in known]
+    if wrong:
+        raise ExplainInputError(f"not a file that may be read: {', '.join(map(str, wrong))}")
+    wanted = wanted[:FILES]
+    left, shown = READ, {}
+    for n, path in enumerate(sorted(wanted, key=lambda path: (root / path).stat().st_size)):   # a small file leaves its room to a big one
+        room, lines = left // (len(wanted) - n), []
+        text = mask(_text(root / path) or "").splitlines()
+        used = len(path) + 70
+        for number, line in enumerate(text, 1):
+            row = f"{number}: {line if len(line) <= WIDE else line[:WIDE] + '…'}"
+            if used + len(row) + 1 > room:
+                lines.append(f"(cut here: the file has {len(text)} lines)")
+                break
+            lines.append(row)
+            used += len(row) + 1
+        shown[path] = f"=== {path}\n" + "\n".join(lines) + "\n"
+        left -= len(shown[path])
+    return "".join(shown[path] for path in wanted)

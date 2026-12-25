@@ -5,7 +5,9 @@ import re
 from pathlib import Path
 from typing import Any
 from vdlc_cartoon.book import CartoonInputError
+from vdlc_cartoon.cast import slug
 
+MOODS = ("happy", "excited", "shock", "deadpan", "")
 WORDS_A_SECOND = 2.6
 GAP = 0.45          # seconds between two lines
 LINE_KEYS = {"id", "panel", "who", "text", "mood", "added"}
@@ -41,6 +43,50 @@ def _names(cast: dict[str, Any]) -> dict[str, str]:
     """Everybody who may speak an added line, with the name to show; nobody without a name of their own."""
     names = {name: str(entry.get("name") or name) for part in ("people", "voices") for name, entry in cast[part].items()}
     return {name: shown for name, shown in names.items() if name != "narrator" and not name.startswith("extra-")}
+
+
+def _speaker(who: Any, names: dict[str, str]) -> str:
+    return "+".join(slug(part) for part in str(who or "").split("+"))
+
+
+def arrange(reply: Any, book: dict[str, Any], cast: dict[str, Any], terms: list[str]) -> list[dict[str, Any]]:
+    """The film's lines from the model's answer, or LinesError with the first rule it breaks."""
+    who = {said: name for name, voice in cast["voices"].items() for said in voice.get("speakers", [])}
+    own = {line["ref"]: line for line in book_lines(book, who)}
+    scenes = {panel["id"]: panel["scene"] for panel in book["panels"]}
+    names = _names(cast)
+    if not isinstance(reply, dict) or not isinstance(reply.get("panels"), list):
+        raise LinesError('the answer needs "panels"')
+    if [panel.get("id") if isinstance(panel, dict) else None for panel in reply["panels"]] != list(scenes):
+        raise LinesError("the answer needs every panel once, in the book's order")
+    lines: list[dict[str, Any]] = []
+    for panel in reply["panels"]:
+        if not isinstance(panel.get("lines"), list):
+            raise LinesError(f"panel {panel['id']} needs a list of lines")
+        for item in panel["lines"]:
+            if not isinstance(item, dict):
+                raise LinesError(f"panel {panel['id']}: a line must be an object")
+            mood = item.get("mood") or ""
+            if mood not in MOODS:
+                raise LinesError(f"panel {panel['id']}: {mood!r} is not a mood")
+            if "say" in item:
+                line = own.pop(item["say"], None) if isinstance(item["say"], str) else None
+                if line is None:
+                    raise LinesError(f"panel {panel['id']}: {item['say']!r} is not a line of the book, or is used twice")
+                told = line["ref"].rsplit(".", 1)[1].startswith("n")
+                if line["panel"] != panel["id"] and (told or scenes[line["panel"]] != scenes[panel["id"]]):
+                    raise LinesError(f"{line['ref']} must stay in its " + ("picture" if told else "scene"))
+                lines.append(line | {"panel": panel["id"], "mood": "" if told else mood or line["mood"]})
+                continue
+            text = " ".join(str(item.get("text") or "").split())
+            lines.append({"ref": "", "panel": panel["id"], "who": _speaker(item.get("who"), names),
+                          "text": text, "mood": mood, "added": True})
+    if own:
+        raise LinesError("lines of the book are missing: " + ", ".join(own))
+    told_order = [line["ref"] for line in lines if re.search(r"\.n\d+$", line["ref"])]
+    if told_order != [line["ref"] for line in book_lines(book, who) if ".n" in line["ref"]]:
+        raise LinesError("the narration is out of order")
+    return _number(_join(lines))
 
 
 def _join(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:

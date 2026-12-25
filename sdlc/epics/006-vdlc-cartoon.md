@@ -57,3 +57,5 @@ Build piece 8, and try it on Field Snail.
   place. The camera now waits for it and follows it, and nothing slides off the page.
 - Piece 8: a signature under a reply was read as part of the lines. What stands below a rule
   (`---`) is left out now, and a row that is no `/line` is named.
+- Piece 8: somebody drawn elsewhere who speaks from behind a door is no longer taken for the
+  picture's creature, and the camera finds a speaking thing where it has moved to.

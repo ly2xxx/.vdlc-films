@@ -113,6 +113,29 @@ def test_a_creature_without_a_label_finds_its_voice() -> None:
     assert "#6b1f24" in shot.actors["field-snail"].svg(line["start"] + 0.4, shot)
 
 
+def test_somebody_behind_the_door_does_not_speak_through_the_creature() -> None:
+    film = STUDIO / "films/002-field-snail"
+    book = read_book(film)
+    cast = build(book, STUDIO)
+    cast["voices"]["parents"] = {"name": "Dad", "speakers": []}
+    script = {"lines": plain_lines(book, cast)}
+    script["lines"].append({"id": "4-p3-9", "panel": "4-p3", "who": "parents", "text": "Who's hungry?", "mood": "", "added": True})
+    acting = check(default_plan(script, cast, read_shots(film)), script, cast)
+    shot = picture(Stage(book, cast, acting, timeline(script, silent(script), acting)), "4-p3")
+    assert any(isinstance(actor, Prop) and actor.mouth is not None for actor in shot.actors.values())
+    assert "parents" not in shot.actors and "4-p3-9" not in [line["id"] for line, _ in shot.closer]
+
+
+def test_the_camera_finds_a_speaker_that_has_moved() -> None:
+    film = stage("002-field-snail", {"4-p2": cues("4-p2-1", ("prop-1", "slide", "right"))}, extra=[
+        {"id": "4-p2-8", "panel": "4-p2", "who": "field-snail", "text": "Ooh. Is that really free?"}, {"id": "4-p2-9", "panel": "4-p2", "who": "brother", "text": "Yes."}])
+    shot = picture(film, "4-p2")
+    line, snail = shot.closer[0][0], shot.actors["field-snail"]
+    x, y, wide = seen(shot, line["end"] - 0.1)
+    dx, dy = snail.moved(line["end"], shot)
+    assert dx > 100 and abs(snail.middle[0] + dx - x) < 5 and abs(snail.middle[1] + dy - y) < wide * 9 / 32
+
+
 def test_people_without_legs_stand_on_something() -> None:
     film = stage("002-field-snail")
     floating = [piece for piece in picture(film, "4-p2").pieces if isinstance(piece, str)]

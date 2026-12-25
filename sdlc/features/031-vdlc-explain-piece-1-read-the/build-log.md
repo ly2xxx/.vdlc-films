@@ -29,3 +29,13 @@ Status: done.
 Deviations: workflows are read with yaml, which the requirements already have. A focus is a folder and refuses anything else; its files come first. Of files with the same name three are shown, of one folder's documents and data ten: the rest is counted.
 
 Checked with `sdlc_stage.py verify --phase 3`: exit code 0.
+
+## Phase 4: `scan` step and command exit codes
+
+Status: done.
+
+`python -m vdlc_explain [--root R] scan [--focus F] [--read PATH...] [--out FILE]` prints the report and exits 0, 1 or 2.
+
+Deviations: the root is an option with the default `.`, like the cartoon's command. A repository without a readable file is a failure (exit 1). The report is printed with `Report.emit()`.
+
+Checked with `sdlc_stage.py verify --phase 4 --full`: exit code 0.

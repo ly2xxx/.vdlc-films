@@ -4,7 +4,8 @@ Asked for by Yang on Dec 25, 2026. Set a repository up once with `vdlc-github-se
 `vdlc-github-explain` explains its code to two people: somebody **non-technical**, and a
 **developer on their first day**. Both should grasp the essentials without reading the code.
 It complements `README.md`, which says how to use a project, not how it works inside. Yang
-watched a 24-second test about this repository first. Built in 8 pieces, in order.
+watched a 24-second test about this repository first, and approved this design the same day.
+Built in 8 pieces, in order.
 
 ```text
 setup, once        caller workflow · label · Ollama key · "Actions may open pull requests"
@@ -41,6 +42,8 @@ guide, can answer their column's questions.
 
 - **Nothing existing changes**: `vdlc/`, `vdlc_cartoon/`, their workflows, templates and
   requirements, and the shows. New code is the package `vdlc_explain/`; it may import both, never the reverse.
+- **The setup's film, cartoon and show steps stay word for word**; explain is a new part beside
+  them, and a test compares the old parts with a copy from before this epic.
 - **The repository's code is never run**, installed or imported. Only tracked files are read.
 - **No claim without a source.** Every fact has a file and an exact quote from it. A claim that
   fails a check is left out and listed as left out, never softened into a guess.
@@ -165,6 +168,8 @@ Nothing yet.
 - Text is measured with the font: it shrinks to a minimum, then breaks into two rows; never cut or
   drawn over. A belt shows at most three machines at once and moves along.
 - Captions are one phrase, at the bottom, off the faces.
+- `explain-tests.yml` runs `tests/explain` with the cartoon's packages, as `cartoon-tests.yml` does for
+  the cartoon. Without them, a test that needs one is skipped (`skipif`), never left out.
 - Tests: longest labels, 2 and 6 stops, no decisions, one part; every text box inside its shape.
 
 ## Piece 6: The films
@@ -196,7 +201,7 @@ Nothing yet.
 
 Repository `ly2xxx/vdlc-plugin`, then this repository's README.
 
-- **`vdlc-github-setup`** asks "books, cartoons, shows, or explain this repository?". For explain it
+- **`vdlc-github-setup`** keeps its film, cartoon and show steps word for word. Its first question becomes "films, cartoons, shows, or explain this repository?". For explain it
   works in **any repository the user can write to**: no studio, `cards/`, `films/`, `vdlc-review` or
   Gemini key. It adds the caller and the label, checks the pull request setting and that Actions is
   on, and links to `OLLAMA_API_KEY`. Before adding anything it says what is sent to Ollama,
@@ -205,5 +210,5 @@ Repository `ly2xxx/vdlc-plugin`, then this repository's README.
   real work is before `/film`: it reads the code itself, opens every quote, corrects `map.json`, runs
   `check`, and looks at the stills. A run without Claude still gives a guide, only plainer. It never says
   `/film` or merges by itself, and offers one line for the project's `README.md` with a link to the page.
-- Closing: guides of this repository, of a repository of another kind, and of a fork of a
-  project we didn't write, each watched by the two people of "What the viewer gets".
+- Closing: the guide of the film studio (`ly2xxx/yang_film_studio`), which Yang examines first; then one of a
+  repository of another kind, watched by the two people of "What the viewer gets".

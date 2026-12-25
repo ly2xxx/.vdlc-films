@@ -2,15 +2,17 @@
 
 import copy
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from vdlc_cartoon.acting import ActingError, check, default_plan, read_acting, read_shots
+from vdlc_cartoon.__main__ import main
+from vdlc_cartoon.acting import ActingError, acting_film, acting_prompt, check, default_plan, read_acting, read_shots
 from vdlc_cartoon.book import CartoonInputError, read_book
-from vdlc_cartoon.cast import build
-from vdlc_cartoon.lines import plain_lines
+from vdlc_cartoon.cast import build, cast_film, read_cast
+from vdlc_cartoon.lines import lines_film, plain_lines, read_script
 
 STUDIO = Path(__file__).parent / "studio"
 FILMS = sorted((STUDIO / "films").iterdir())
@@ -88,3 +90,67 @@ def test_a_plan_that_somebody_edited_is_checked_again(tmp_path: Path) -> None:
         path.write_text(text, encoding="utf-8")
         with pytest.raises(CartoonInputError, match=why):
             read_acting(tmp_path, SCRIPT, CAST)
+
+
+class Model:
+    def __init__(self, *answers: Any) -> None:
+        self.answers, self.asked = list(answers), []
+
+    def __call__(self, url: str, headers: dict[str, str], body: dict) -> dict:
+        self.asked.append(body["messages"][0]["content"])
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return {"message": {"content": json.dumps(answer)}}
+
+
+@pytest.fixture
+def film(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    shutil.copytree(STUDIO, tmp_path, dirs_exist_ok=True)
+    monkeypatch.chdir(tmp_path)
+    path = Path("films/002-field-snail")
+    cast_film(path)
+    lines_film(path, post_json=Model(OSError("none")))
+    return path
+
+
+def test_the_models_plan_is_kept_after_one_more_try(film: Path) -> None:
+    model = Model(cue(do="fly"), cue())
+    report, clean = acting_film(film, post_json=model)
+    assert clean and "14 pictures, 1 cues" in report.markdown() and "broke a rule: 4-p2: brother can't 'fly'" in model.asked[1]
+    path = film / "cartoon/acting.json"
+    before = path.read_text(encoding="utf-8")
+    assert json.loads(before)["source"] == "ollama" and acting_film(film, post_json=Model())[1] and path.read_text(encoding="utf-8") == before
+
+
+def test_without_a_good_plan_the_simple_one_is_used(film: Path) -> None:
+    for answers in ((OSError("down"),), ({}, [])):
+        report, clean = acting_film(film, force=True, post_json=Model(*answers))
+        assert clean and "simple plan" in report.markdown()
+        assert json.loads((film / "cartoon/acting.json").read_text(encoding="utf-8"))["source"] == "default"
+
+
+def test_a_plan_for_other_lines_is_made_again(film: Path) -> None:
+    acting_film(film, post_json=Model(cue()))
+    path = film / "cartoon/acting.json"
+    path.write_text(json.dumps(cue(line="4-p2-7")), encoding="utf-8")
+    with pytest.raises(CartoonInputError, match="no line '4-p2-7'"):
+        read_acting(film, read_script(film), read_cast(film))
+    report, clean = acting_film(film, post_json=Model(cue()))
+    assert clean and "planned again" in report.markdown()
+    path.unlink()
+    with pytest.raises(CartoonInputError, match="run the acting step first"):
+        read_acting(film, read_script(film), read_cast(film))
+
+
+def test_the_prompt_names_who_may_act() -> None:
+    prompt = acting_prompt(BOOK, SCRIPT, CAST)
+    assert "4-p2: Lure it out. People: brother. Props: prop-1" in prompt and "  4-p3-2 brother: Seal it in!" in prompt
+
+
+def test_the_command(film: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr("vdlc_cartoon.acting.slow_post", Model(cue(), cue()))
+    assert main(["acting", str(film)]) == 0 and "14 pictures" in capsys.readouterr().out
+    assert main(["acting", str(film), "--force"]) == 0
+    (film / "cartoon/script.json").unlink()
+    assert main(["acting", str(film)]) == 2 and "run the lines step first" in capsys.readouterr().out

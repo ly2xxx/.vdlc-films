@@ -29,3 +29,13 @@ Status: done.
 Deviations: the acting is planned before the stills, which show it; `/line` starts at job 2 and `/acting` at job 3, as the design says, not at job 1; nothing is committed after a film, so a video always belongs to the commit it was made from; the pull request's title and text come from the command `page`; every job has only the permissions it needs, instead of all of them for the whole workflow; a job that fails hands its own reason to **Say what went wrong**. The actionlint file ignores the two messages by their text, because `config-variables`, which the plan names, is for `vars`.
 
 Checked with `sdlc_stage.py verify --phase 3`: exit code 0.
+
+## Phase 4: Studio caller template and final integration checks
+
+Status: done.
+
+`templates/vdlc-cartoon.yml`: a studio starts a cartoon with Run workflow, the label `vdlc-cartoon` or a reply on the pull request.
+
+Deviations: only the event of adding the label starts a run, because GitHub sends that event for an issue that is opened with the label too, and both would start it twice; the one secret is passed by its name instead of all of them; one run at a time for each pull request, issue or film; `step` offers `lines`, `acting` and `film`.
+
+Checked with `sdlc_stage.py verify --phase 4 --full`: exit code 0.

@@ -2,3 +2,5 @@
 # Values invented for the test that such values are hidden (tests/explain/test_mask_read.py)
 0885bbd3d2c6281ee78614f7379f019982e42c2c:tests/explain/test_mask_read.py:generic-api-key:43
 0885bbd3d2c6281ee78614f7379f019982e42c2c:tests/explain/test_mask_read.py:generic-api-key:44
+# An invented example in a plan (sdlc/features/032-vdlc-explain-piece-2-the-map/plan.md)
+5e75384b9e916bd742f1d8c69892f87eea4ea1d5:sdlc/features/032-vdlc-explain-piece-2-the-map/plan.md:generic-api-key:115

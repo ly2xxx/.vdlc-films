@@ -60,6 +60,8 @@ guide, can answer their column's questions.
 - Sound and video are artifacts, never committed or posted. No logos, no real people.
 - **Shape and tests** as in the cartoon: a module per step, `-> tuple[Report, bool]`, exit
   0/1/2, `tests/explain/`, no network, keys, voice model or browser in the tests.
+- **No value that looks like a key** in a spec, a plan, a document or a test, not even an invented one: the secret
+  scan stops the pull request. Say "a planted key"; a test builds it while it runs.
 - **Not now**: other languages, a 20-second teaser, several guides in one repository, watching
   for changes by itself.
 
@@ -150,8 +152,9 @@ Read on Dec 25, 2026 (`main` at 6c8a9e8).
 
 - **Code chooses the scenes** from the map; the model only writes words for them:
   `door` (what it is for) → `belt` (the journey, a machine for each part) → `gate` (each decision) →
-  `talk` (a part and an outside one) → `end`. The developer's film adds `rooms` (folders) and
-  `desk` (first day) before `end`. A scene whose facts are missing is not there.
+  `talk` (a part and an outside one) → `rooms` → `end`. `rooms` shows a developer the folders; for everyone it shows
+  up to 3 parts that no scene before it has shown, without paths. The developer's film adds `desk` (first day)
+  before `end`. A scene whose facts are missing is not there.
 - Two speakers, as in the test: a calm narrator, and the traveller, who has a face and small jokes.
 - `{id, scene, who, text, mood, from, joke}`. Checked: every line but a joke names the claims it tells;
   a joke states no fact; numbers, names and paths must be in the map; at most 14 words a

@@ -113,6 +113,139 @@ def mask(text: str) -> str:
     return LONG.sub(long, NAMED.sub(named, LOGIN.sub(rf"\1{HIDDEN}\3", KEYS.sub(HIDDEN, text))))
 
 
+def _about(path: str, text: str) -> str:
+    """The file's first comment, or its first words."""
+    lines = [line.strip() for line in text.splitlines()[:40]]
+    if path.endswith((".md", ".mdx")) and lines[:1] == ["---"]:   # front matter
+        about = next((line for line in lines if line.startswith("description:")), "")
+        if about:
+            return about.removeprefix("description:").strip()[:240]
+    words: list[str] = []
+    for line in lines:
+        if line.startswith("#!") or line in ('"""', "'''", "/*", "/**", "---", '"use strict";', "'use client'", '"use client"'):
+            continue
+        comment = re.match(r'(?:"""|\'\'\'|//+!?|#+|/\*+|\*|--|<!--|;+)\s*(.*)', line)
+        if comment:
+            words.append(comment.group(1).removesuffix('"""').removesuffix("*/").removesuffix("-->").strip())
+        elif words or line:
+            break
+        if sum(map(len, words)) > 200:
+            break
+    return " ".join(filter(None, words))[:240]
+
+
+def _names(path: str, text: str) -> list[str]:
+    kind = KINDS.get(PurePosixPath(path).suffix.lstrip(".").lower())
+    return list(dict.fromkeys(re.findall(NAMES[kind], text, re.M | (re.I if kind == "sql" else 0)))) if kind else []
+
+
+def _workflow(text: str) -> str:
+    try:
+        flow = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return ""
+    if not isinstance(flow, dict) or not isinstance(flow.get("jobs"), dict):
+        return ""
+    starts: Any = flow.get("on", flow.get(True)) or []
+    jobs = []
+    for name, job in flow["jobs"].items():
+        job = job if isinstance(job, dict) else {}
+        jobs.append(str(job.get("name") or name) + (f" (runs {job['uses']})" if job.get("uses") else ""))
+    return f"{flow.get('name') or 'no name'}; starts on {', '.join(map(str, [starts] if isinstance(starts, str) else starts))}; jobs: {' -> '.join(jobs)}"
+
+
+def _manifest(path: str, text: str) -> str:
+    if path.endswith("package.json"):
+        try:
+            all_of_it = json.loads(text)
+            text = json.dumps({key: list(value) if key.endswith("ependencies") and isinstance(value, dict) else value for key, value in all_of_it.items()
+                               if key in ("name", "description", "scripts", "bin", "main", "dependencies", "devDependencies", "workspaces")}, ensure_ascii=False)
+        except (ValueError, AttributeError):
+            pass
+    return text[:2500]
+
+
+def _first(path: str, readme: str) -> int:
+    """How early the file is worth a row: 0 first."""
+    name = PurePosixPath(path)
+    if TESTS.search(path):
+        return 5
+    if WORKFLOW.match(path) or name.stem.lower() in FIRST and name.suffix != ".md" or name.name == "SKILL.md":
+        return 0
+    if path in readme or len(name.name) > 6 and re.search(rf"(?<![\w-]){re.escape(name.name)}(?![\w-])", readme):
+        return 1
+    return 2 if name.suffix.lstrip(".") in KINDS and name.suffix != ".md" else 3 if name.suffix == ".md" else 4
+
+
+def inside(path: str, focus: str) -> bool:
+    return not focus or path == focus or path.startswith(focus + "/")
+
+
+def clean_focus(root: str | Path, focus: str) -> str:
+    """The folder to explain, as `files` writes it; "" for the whole repository."""
+    focus = focus.strip().strip("/").removeprefix("./").strip("/")
+    if focus and not any(path.startswith(focus + "/") for path in files(root)):
+        raise ExplainInputError(f"there is no folder {focus} with readable files in this repository")
+    return focus
+
+
+def _cut(text: str, most: int, what: str) -> str:
+    return text if len(text) <= most else text[:most].rsplit("\n", 1)[0] + f"\n(the rest of {what} is cut)"
+
+
+def outline(root: str | Path, focus: str = "") -> str:
+    """The repository in at most OUTLINE characters: README, folders, manifests, workflows, then a row for each file while there is room."""
+    root, focus = Path(root), clean_focus(root, focus)
+    every = files(root)
+    if not every:
+        return ""
+    texts = {path: mask(_text(root / path) or "") for path in every}
+    readmes = sorted((path for path in every if re.fullmatch(r"readme(\.\w+)?", PurePosixPath(path).name, re.I) and
+                      str(PurePosixPath(path).parent) in {".", focus}), key=lambda path: (-path.count("/"), path))
+    readme = "\n".join(texts[path] for path in readmes)
+    parts = []
+    if focus:
+        parts.append(f"Only the folder {focus} is to be explained; the rest is there to understand it.")
+    if readmes:
+        parts.append(f"## README\n\n{_cut(readme, README, 'the README')}")
+    counts = Counter(str(parent) for path in every for parent in PurePosixPath(path).parents if str(parent) != "." and len(parent.parts) <= 3)
+    rows = [f"{name}/ {count} files" for name, count in sorted(counts.items(), key=lambda item: (item[0].count("/"), item[0]))]
+    parts.append("## Folders\n\n" + _cut("\n".join(rows) or "(none)", 5000, "the folders"))
+    manifests, left = [], MANIFESTS
+    for path in sorted((path for path in every if PurePosixPath(path).name.lower() in MANIFEST and not TESTS.search(path)),
+                       key=lambda path: (not inside(path, focus), path.count("/"), path)):
+        piece = f"### {path}\n{_manifest(path, texts[path])}"
+        if len(piece) <= left:
+            manifests.append(piece)
+            left -= len(piece)
+    if manifests:
+        parts.append("## Manifests\n\n" + "\n\n".join(manifests))
+    flows = [f"{path}: {about}"[:1200] for path in every if WORKFLOW.match(path) and (about := _workflow(texts[path]))]
+    if flows:
+        parts.append("## Workflows\n\n" + _cut("\n".join(flows), 8000, "the workflows"))
+    head = "\n\n".join(parts) + "\n\n## Files\n\n"
+    rows, left = [], OUTLINE - len(head) - 80
+    chosen = sorted((path for path in every if path not in readmes), key=lambda path: (not inside(path, focus), _first(path, readme), path.count("/"), path))
+    alike: Counter[tuple[str, str]] = Counter()
+    left_out = 0
+    for n, path in enumerate(chosen):
+        first, name = _first(path, readme), PurePosixPath(path)
+        same = [("name", name.name), ("folder", str(name.parent))] if first > 2 else []   # the tenth episode says no more than the third
+        if any(alike[key] >= most for key, most in zip(same, (3, 10))):
+            left_out += 1
+            continue
+        alike.update(same)
+        about, names = _about(path, texts[path]), ", ".join(_names(path, texts[path])) if first < 5 else ""
+        row = f"{path} ({texts[path].count(chr(10)) + 1} lines)" + (f": {about}" if about else "") + (f" | has: {names}" if names else "")
+        row = row if len(row) <= WIDE else row[:WIDE - 1] + "…"
+        if len(row) + 1 > left:
+            left_out += len(chosen) - n
+            break
+        rows.append(row)
+        left -= len(row) + 1
+    return head + "\n".join(rows) + (f"\n({left_out} more files are not shown)" if left_out else "") + "\n"
+
+
 def read(root: str | Path, paths: list[str]) -> str:
     """The first FILES of these files in full, with line numbers; READ characters in all."""
     root = Path(root)

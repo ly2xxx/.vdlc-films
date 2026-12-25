@@ -19,3 +19,13 @@ Status: done.
 Deviations: a value is hidden when it looks like a secret, not after every name with KEY in it, so that `key = get(name)` and `${{ secrets.X }}` stay readable; known key shapes are hidden wherever they stand. A file that is cut says so in the text. Every file starts with `=== path`.
 
 Checked with `sdlc_stage.py verify --phase 2`: exit code 0.
+
+## Phase 3: Bounded outline
+
+Status: done.
+
+`outline(root, focus)` gives the README, the folders with their numbers of files, the manifests, the workflows and the files with first comment and names, in at most 60,000 characters.
+
+Deviations: workflows are read with yaml, which the requirements already have. A focus is a folder and refuses anything else; its files come first. Of files with the same name three are shown, of one folder's documents and data ten: the rest is counted.
+
+Checked with `sdlc_stage.py verify --phase 3`: exit code 0.

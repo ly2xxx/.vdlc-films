@@ -29,3 +29,13 @@ Status: done.
 Deviations: when two signs disagree the design's order decides, so no conflict rule. A speaker without a card, such as Co-worker 1, gets a voice and a name too. `read_cast` raises when there is no file, because every later step needs it. `build` returns the cast alone; the rows come from the names.
 
 Checked with `sdlc_stage.py verify --phase 3`: exit code 0.
+
+## Phase 4: Prove the three books and imports
+
+Status: done.
+
+The three books are named as a whole, 65 people in 36 of 44 pictures, and `vdlc` never loads the cartoon.
+
+Deviations: importing the book's own module loads `vdlc.ollama` through `vdlc`, so the test forbids a browser and voice packages instead. No network test: nothing here opens a connection. The plan left out `tests/cartoon/__init__.py`, without which pytest refuses two files called `test_book.py`; it went into main by its own pull request.
+
+Checked with `sdlc_stage.py verify --phase 4 --full`: exit code 0.

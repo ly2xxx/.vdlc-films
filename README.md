@@ -310,6 +310,45 @@ brings them into `main`:
 Pictures are JPEG only. `.gitignore` keeps `*.png`, `*.mp4`, `*.mov` and
 `*.wav` out of git, so video and audio never go in this repository.
 
+## Cartoon
+
+The **VDLC Cartoon** workflow (`.github/workflows/vdlc-github-cartoon.yml`) films a finished book: one with
+`book/script.json` and `book/illustrations/<panel>.svg` for every panel on the default branch. The studio calls it with a
+copy of [`templates/vdlc-cartoon.yml`](templates/vdlc-cartoon.yml), from **Run workflow** (`film`, `step`, `note`), from an
+issue labelled `vdlc-cartoon` with a line `film: 002-field-snail`, or from a reply on its pull request.
+
+- **1 · Read the book**: finds the people in the drawings and gives each a name (`cartoon/cast.json`).
+- **2 · Write the lines**: the book's narration and dialogue word for word, and a few added lines from Ollama
+  (`cartoon/script.json`, `script.md`). Fixed checks decide; without a good answer the film has the book's words only.
+- **3 · Plan the acting**: the camera, and who looks, points or moves at which word (`cartoon/acting.json`), with a still of
+  each picture in `cartoon/stills/`. Without a good answer there is a simple plan.
+- **4 · ✋ Open the pull request**: from `cartoon/<film>`, with the numbered lines and the stills.
+
+After the reply `/film`:
+
+- **5 · Record the voices**: Kokoro, a voice for each character. No paid service.
+- **6 · Mix the sound**: the voices, sound effects made from noise and tones, quiet music.
+- **7 · Film**: the drawings moved piece by piece in Chrome, 1280×720, 24 frames a second, with captions.
+- **8 · Link the video**: the artifact `cartoon-<film>`, kept for 30 days.
+
+A stage that fails says why in a comment, and what was there stays. `/line` starts at 2, `/acting` at 3. Only an owner, a
+member or a collaborator is heard. It needs `OLLAMA_API_KEY` and the Actions setting for pull requests; no
+`GEMINI_API_KEY`, no `vdlc-review`. Design and rules: [`docs/vdlc-cartoon.md`](docs/vdlc-cartoon.md).
+
+**Locally**, from the studio, with ffmpeg and Google Chrome (or `VDLC_CHROME` with the path of another one):
+
+```bash
+pip install -r ../.vdlc-films/requirements-cartoon.txt
+export PYTHONPATH=../.vdlc-films:../.vdlc-shows
+python -m vdlc_cartoon <command> films/<film>
+```
+
+`<command>` is, in order, `cast`, `lines` (`--note`, `--reply`, `--force`), `acting` (`--force`), `voices`, `sound` and
+`film`. `film --stills` takes only the stills and needs no sound. Sound and video go to `cartoon-work/<film>/`.
+
+**Drawings.** A person is recognised by the drawing template's head, a thing by its label: `<g id="prop:jar">`. A label
+`<g id="who:sister">` names a person. Whoever stays unnamed keeps still; `cast.json` can be mended by hand.
+
 ## Exit codes and costs
 
 Every `python -m vdlc` command prints a Markdown report and exits with:

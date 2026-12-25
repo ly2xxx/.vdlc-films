@@ -2,11 +2,18 @@
 
 import json
 import re
+import urllib.request
 from pathlib import Path
-from typing import Any
-from vdlc.lint import BlockedTerm, lint_prompt, planning_notes
-from vdlc_cartoon.book import CartoonInputError
-from vdlc_cartoon.cast import slug
+from typing import Any, Callable
+
+from vdlc.config import load_config
+from vdlc.lint import BlockedTerm, blocklist, lint_prompt, planning_notes
+from vdlc.ollama import chat
+from vdlc.report import Report
+from vdlc_cartoon.book import CartoonInputError, read_book
+from vdlc_cartoon.cast import read_cast, slug
+
+PostJson = Callable[[str, dict[str, str], dict], dict]
 
 MOODS = ("happy", "excited", "shock", "deadpan", "")
 MAX_ADDED = 5       # a picture
@@ -14,6 +21,7 @@ MAX_WORDS = 12      # an added line
 MAX_LENGTH = 1.6    # times the book's words alone
 WORDS_A_SECOND = 2.6
 GAP = 0.45          # seconds between two lines
+MAX_NOTE = 600
 LINE_KEYS = {"id", "panel", "who", "text", "mood", "added"}
 
 
@@ -156,6 +164,68 @@ def _number(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return lines
 
 
+def lines_prompt(book: dict[str, Any], cast: dict[str, Any], note: str = "") -> str:
+    who = {said: name for name, voice in cast["voices"].items() for said in voice.get("speakers", [])}
+    names = _names(cast)
+    parts = [
+        "A finished picture book becomes a short cartoon film. The narrator reads the book's narration, and the people "
+        "speak. You write short extra lines so that the scenes play like a film: people talk to each other, react, joke "
+        "and disagree. Write in English.",
+        f"Book: {book['title']}. {book['logline']}",
+        "Speakers: " + ", ".join(f"{name} ({shown})" for name, shown in names.items())
+        + ". Two may speak together, such as " + " + ".join(list(names)[:2] or ["a", "b"]).replace(" ", "")
+        + ". One person who is only named in the story may be heard but not seen.",
+        'Reply with JSON exactly: {"panels": [{"id": "1-p1", "lines": [{"say": "1-p1.n1"}, '
+        '{"who": "name", "text": "words", "mood": "happy"}]}]}',
+        "Rules:",
+        "- Every panel once, in order. Every line of the book once, as {\"say\": \"its number\"}, never its words.",
+        "- Narration (.n) stays in its panel and in order. You may put an added line between two of its sentences.",
+        "- A spoken line of the book (.d) may move to another panel of its scene, where it plays best.",
+        f"- At most {MAX_ADDED} added lines a panel and {MAX_WORDS} words a line. Many panels need none: a quiet moment stays quiet.",
+        f"- The whole film is at most {MAX_LENGTH} times as long as the book's words.",
+        "- An added line says what the person feels or wants, never what the narrator has just told. It contradicts nothing in the book.",
+        "- The best lines are funny because of who says them: a small lie, a wrong worry, a calm answer to something mad.",
+        "- mood is one of happy, excited, shock, deadpan, or empty.",
+        "- Only words a person says: no stage directions, brands or real people.",
+    ]
+    if note:
+        parts.append(f"The author asks for this change: {note}")
+    parts.append("The book:")
+    scene, own = None, book_lines(book, who)
+    for panel in book["panels"]:
+        if panel["scene"] != scene:
+            scene = panel["scene"]
+            parts.append(f"Scene: {scene}")
+        there = [name for name in cast["panels"].get(panel["id"], {}).get("people", []) if name in names]
+        parts.append(f"panel {panel['id']} (in the picture: {', '.join(there) or 'nobody'})")
+        parts += [f"  {line['ref']} {line['who']}: {line['text']}" for line in own if line["panel"] == panel["id"]]
+    return "\n".join(parts) + "\n"
+
+
+def slow_post(url: str, headers: dict[str, str], body: dict) -> dict:
+    """vdlc's own call gives up after a minute; the lines of a whole book take longer."""
+    request = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"),
+                                     headers={"Content-Type": "application/json", **headers}, method="POST")
+    with urllib.request.urlopen(request, timeout=300) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def _ask(book: dict[str, Any], cast: dict[str, Any], terms: list[str], note: str,
+         post_json: PostJson) -> tuple[list[dict[str, Any]] | None, str]:
+    prompt, reason = lines_prompt(book, cast, note), ""
+    for attempt in range(2):
+        asked = prompt if attempt == 0 else f"{prompt}\nYour last answer broke a rule: {reason}\nAnswer again, all of it.\n"
+        try:
+            reply = chat(asked, load_config().text_model, post_json=post_json)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            return None, f"the model did not answer: {exc}"
+        try:
+            return arrange(reply, book, cast, terms), ""
+        except LinesError as exc:
+            reason = str(exc)
+    return None, reason
+
+
 def plain_lines(book: dict[str, Any], cast: dict[str, Any]) -> list[dict[str, Any]]:
     who = {said: name for name, voice in cast["voices"].items() for said in voice.get("speakers", [])}
     return _number(_join(book_lines(book, who)))
@@ -184,6 +254,24 @@ def show(script: dict[str, Any], cast: dict[str, Any]) -> str:
     return "\n".join(out) + "\n"
 
 
+def edit(script: dict[str, Any], reply: str, terms: list[str] | tuple[str, ...] = ()) -> dict[str, Any]:
+    """The script after "/line 3 new words" or "/line 3 drop"; LinesError says why not."""
+    match = re.fullmatch(r"/line\s+(\d{1,3})\s+(\S.*)", " ".join(reply.split()))
+    if not match:
+        raise LinesError("write /line, the number, and the new words or drop")
+    number, words = int(match.group(1)), match.group(2)
+    added = [line for line in script["lines"] if line["added"]]
+    if not 1 <= number <= len(added):
+        raise LinesError(f"there is no added line {number}: they go from 1 to {len(added)}")
+    target = added[number - 1]
+    if words.lower() == "drop":
+        lines = [line for line in script["lines"] if line is not target]
+    else:
+        _check_words(words, terms)
+        lines = [line | {"text": words} if line is target else line for line in script["lines"]]
+    return script | {"source": "edited", "lines": _number(_join([dict(line) for line in lines]))}
+
+
 def read_script(film_path: str | Path) -> dict[str, Any]:
     path = Path(film_path) / "cartoon" / "script.json"
     try:
@@ -196,3 +284,44 @@ def read_script(film_path: str | Path) -> dict[str, Any]:
             isinstance(line, dict) and set(line) == LINE_KEYS for line in script["lines"]):
         raise CartoonInputError(f"{path} needs lines, each with {', '.join(sorted(LINE_KEYS))}")
     return script
+
+
+def write_script(film: Path, script: dict[str, Any], cast: dict[str, Any]) -> None:
+    folder = film / "cartoon"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (folder / "script.md").write_text(show(script, cast), encoding="utf-8")
+
+
+def lines_film(film_path: str | Path, note: str = "", reply: str = "", force: bool = False,
+               post_json: PostJson | None = None, root: str | Path | None = None) -> tuple[Report, bool]:
+    film = Path(film_path)
+    book, cast = read_book(film), read_cast(film)
+    terms = blocklist(Path.cwd() if root is None else Path(root))
+    report = Report(f"VDLC cartoon lines: {film_path}")
+    if reply:
+        try:
+            script = edit(read_script(film), reply, terms)
+        except LinesError as exc:
+            report.add("fail", "reply", str(exc))
+            return report, False
+        write_script(film, script, cast)
+        report.add("ok", "reply", " ".join(reply.split()))
+        return report, True
+    note = " ".join(note.split())[:MAX_NOTE]
+    if (film / "cartoon" / "script.json").is_file() and not note and not force:
+        read_script(film)
+        report.add("ok", "script.json", "kept as it is")
+        return report, True
+    lines, reason = _ask(book, cast, terms, note, post_json or slow_post)
+    if lines is None and (film / "cartoon" / "script.json").is_file():
+        report.add("fail", "lines", f"{reason}. The lines stay as they were")
+        return report, False
+    if lines is None:
+        report.add("warn", "lines", f"{reason}. The film has the book's words only")
+    script = {"film": film.name, "title": book["title"], "source": "book" if lines is None else "ollama",
+              "lines": plain_lines(book, cast) if lines is None else lines}
+    write_script(film, script, cast)
+    count = sum(line["added"] for line in script["lines"])
+    report.add("ok", "script.json", f"{len(script['lines'])} lines, {count} added, about {round(seconds(script['lines']))} seconds")
+    return report, True

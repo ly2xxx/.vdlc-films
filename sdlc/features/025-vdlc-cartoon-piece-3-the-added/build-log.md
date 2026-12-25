@@ -19,3 +19,13 @@ Status: done.
 Deviations: the reasons are plain sentences, because the author and the model read them, not rule names with a prefix.
 
 Checked with `sdlc_stage.py verify --phase 2`: exit code 0.
+
+## Phase 3: Added-line content, speaker and duration rules
+
+Status: done.
+
+An added line has a known speaker, few words that a person says, and a film that stays short.
+
+Deviations: none beyond phase 2's.
+
+Checked with `sdlc_stage.py verify --phase 3`: exit code 0.

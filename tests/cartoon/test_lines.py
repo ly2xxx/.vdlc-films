@@ -90,6 +90,32 @@ def test_the_book_stays_whole_and_in_order(change: Any, why: str) -> None:
         arrange(broken(change), BOOK, CAST, ["pixar"])
 
 
+@pytest.mark.parametrize(("change", "why"), [
+    (lambda r: panel(r, "4-p1").append(new("sister", "One more.")), "6 added lines"),
+    (lambda r: panel(r, "1-p1").append(new("sister", "one two three four five six seven eight nine ten eleven twelve thirteen")), "more than 12 words"),
+    (lambda r: panel(r, "1-p1").append(new("sister", " ")), "no words"),
+    (lambda r: panel(r, "1-p1").append(new("sister", "Look [she points] there")), "not something a person says"),
+    (lambda r: panel(r, "1-p1").append(new("sister", "妈妈来了")), "not something a person says"),
+    (lambda r: panel(r, "1-p1").append(new("sister", "I love Pixar.")), "blocked term pixar"),
+    (lambda r: panel(r, "1-p1").append(new("", "Hi.")), "no speaker"),
+    (lambda r: panel(r, "1-p1").append(new("narrator", "Hi.")), "reads the book only"),
+    (lambda r: panel(r, "1-p1").append(new("batman", "Hi.")), "nobody is called 'batman'"),
+    (lambda r: panel(r, "1-p1").append(new("dad", "Hi.")), "only one voice may be unseen"),
+    (lambda r: panel(r, "1-p1").append(new("sister+brother+mum", "Hi.")), "two together"),
+])
+def test_an_added_line_that_breaks_a_rule_is_named(change: Any, why: str) -> None:
+    with pytest.raises(LinesError, match=why):
+        arrange(broken(change), BOOK, CAST, ["pixar"])
+
+
+def test_a_film_that_grows_too_long_is_refused() -> None:
+    reply = plain()
+    for entry in reply["panels"]:
+        entry["lines"] += [new("sister", "This is a rather long line that says nothing at all.")] * 5
+    with pytest.raises(LinesError, match=r"too long: at most 1\.6 times"):
+        arrange(reply, BOOK, CAST, [])
+
+
 def test_the_books_words_alone() -> None:
     lines = plain_lines(BOOK, CAST)
     assert lines[0] == {"panel": "1-p1", "who": "narrator", "text": BOOK["panels"][0]["narration"], "mood": "", "added": False, "id": "1-p1-1"}

@@ -46,6 +46,8 @@ def book_lines(book: dict[str, Any], who: dict[str, str]) -> list[dict[str, Any]
                           "mood": "", "added": False})
         for number, line in enumerate(panel["lines"], start=1):
             if line["text"].strip():
+                if line["speaker"] not in who:
+                    raise CartoonInputError(f"cast.json has no voice for {line['speaker']!r}: add the name to somebody's speakers")
                 lines.append({"ref": f"{panel['id']}.d{number}", "panel": panel["id"], "who": who[line["speaker"]],
                               "text": " ".join(line["text"].split()), "mood": "excited", "added": False})
     return lines
@@ -86,8 +88,8 @@ def _check_words(text: str, terms: list[str] | tuple[str, ...]) -> None:
     if not text:
         raise LinesError("an added line has no words")
     if len(text.split()) > MAX_WORDS or len(text) > 90:
-        raise LinesError(f"{text[:90]!r} has more than {MAX_WORDS} words")
-    if re.search(r"[\u3400-\u9fff<>{}\[\]*_#|`]|https?:", text) or planning_notes(text):
+        raise LinesError(f"{text[:90]!r} is too long: at most {MAX_WORDS} words, or 90 characters")
+    if re.search(r"[\u3400-\u9fff<>{}\[\]*_#|`]|https?:|\bwww\.", text) or planning_notes(text):
         raise LinesError(f"{text!r} is not something a person says")
     try:
         lint_prompt(text, list(terms))

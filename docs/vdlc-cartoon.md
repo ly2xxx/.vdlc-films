@@ -65,8 +65,9 @@ Read from the code on Dec 25, 2026 (`main` at 419159f; studio and shows `main`).
 - `vdlc.book`: `_read_script`, `_illustration_target`, `book_slug`. `vdlc.lint`:
   `blocklist(root)`, `lint_prompt(text, terms)` raises `BlockedTerm`. `vdlc.report.Report`:
   `add(status, item, note)`, `emit()`.
-- `vdlc_shows` (at `2e7067d`): `voice._line(line, speak)` gives the sound and its parts;
-  `voice.models()` fetches Kokoro; `aloud.sentences`, `aloud.speakable`; `film.render(stage,
+- `vdlc_shows` (at `3d686ad`): `voice.model()` loads Kokoro once, `voice.narrator(name,
+  words, model)` is one voice, `voice.say(line, speak)` gives the sound and its parts,
+  `film.openness(sound, frames)` the mouth, `sfx.band/low/room/envelope/norm`; `aloud.sentences`, `aloud.speakable`; `film.render(stage,
   sound, frames, out)` needs only `stage.frame(seconds) -> RGB image`; `film.loud`,
   `film.loudness`; `sfx.RATE` 24000; `timing.FPS` 24. `voice.record` and `film.mix` are
   for one host and an audience: not used here.
@@ -74,6 +75,9 @@ Read from the code on Dec 25, 2026 (`main` at 419159f; studio and shows `main`).
   `channel="chrome"`. The test drew 2,248 frames in under a minute on 4 cores.
 
 ## Done
+
+- Piece 1, in `.vdlc-shows` at `3d686ad05851062161a18881fdf57e769f030dbb`: the names in the
+  Facts above. The hosts' voices are the same samples as before.
 
 ## Piece 1: Share the shows' voice
 

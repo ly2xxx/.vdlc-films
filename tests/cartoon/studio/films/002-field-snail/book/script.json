@@ -1,0 +1,247 @@
+{
+  "film": "002-field-snail",
+  "title": "The Field Snail",
+  "logline": "A family day out turns to horror when a brother and sister secretly cook a field snail they found, and the whole family must pull together to lure the thing back out.",
+  "scenes": [
+    {
+      "scene": "1",
+      "title": "A day out in the fields",
+      "layer": "reality",
+      "panels": [
+        {
+          "id": "1-p1",
+          "narration": "A family leaves the city behind for a day in the countryside.",
+          "dialogue": [],
+          "shot": "Wide shot: figures walk along a narrow earthen bank between sunlit paddy fields.",
+          "characters": [
+            "sister"
+          ],
+          "props": []
+        },
+        {
+          "id": "1-p2",
+          "narration": "Sunlight glitters across the paddy water as they walk the narrow bank.",
+          "dialogue": [],
+          "shot": "Medium tracking shot along the bank: one figure ahead, two slower figures behind; water reflects the sky.",
+          "characters": [
+            "sister"
+          ],
+          "props": []
+        },
+        {
+          "id": "1-p3",
+          "narration": "At the water’s edge, the sister spots a small brown shell, wet and half hidden.",
+          "dialogue": [],
+          "shot": "Close shot at the water’s edge: one figure crouches, then reaches toward the shallows.",
+          "characters": [
+            "sister"
+          ],
+          "props": [
+            {
+              "id": "field-snail",
+              "form": "small brown field snail with a dark spiral shell, wet from the paddy"
+            }
+          ]
+        },
+        {
+          "id": "1-p4",
+          "narration": "She lifts it from the shallows and cups it carefully in her palm.",
+          "dialogue": [],
+          "shot": "Extreme close-up: fingers lift a small wet spiral from the water; droplets fall.",
+          "characters": [
+            "sister"
+          ],
+          "props": [
+            {
+              "id": "field-snail",
+              "form": "small brown field snail with a dark spiral shell, wet from the paddy"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "2",
+      "title": "The secret stew",
+      "layer": "reality",
+      "panels": [
+        {
+          "id": "2-p1",
+          "narration": "Back home, they slip into the kitchen and set a small lidded pot on the stove.",
+          "dialogue": [],
+          "shot": "Close shot in a kitchen: fingers lower a small dark spiral into a covered vessel on a lit stove; the door is ajar behind.",
+          "characters": [
+            "brother",
+            "sister"
+          ],
+          "props": [
+            {
+              "id": "field-snail",
+              "form": "a small brown field snail with a dark spiral shell, wet from the paddy"
+            }
+          ]
+        },
+        {
+          "id": "2-p2",
+          "narration": "They lift the lid and spoon the stew into one bowl, keeping quiet.",
+          "dialogue": [],
+          "shot": "Medium close shot at a counter: a lid lifts, steam rises, and a ladle fills one bowl; two figures lean in.",
+          "characters": [
+            "brother",
+            "sister"
+          ],
+          "props": [
+            {
+              "id": "field-snail",
+              "form": "a small brown field snail with a dark spiral shell, wet from the paddy"
+            }
+          ]
+        },
+        {
+          "id": "2-p3",
+          "narration": "Halfway through, the stew in the bowl begins to turn, pulling into a tight spiral.",
+          "dialogue": [],
+          "shot": "Close shot at a table: the liquid in one bowl turns into a tight whirlpool; two seated figures watch from either side.",
+          "characters": [
+            "brother",
+            "sister"
+          ],
+          "props": [
+            {
+              "id": "field-snail",
+              "form": "a small brown field snail with a dark spiral shell, wet from the paddy"
+            }
+          ]
+        },
+        {
+          "id": "2-p4",
+          "narration": "The spiral shrinks to a point and vanishes, as if drained away. The two look at each other, frozen.",
+          "dialogue": [],
+          "shot": "Close two-shot at a table: the bowl sits empty and glistening; two faces turn toward each other, eyes wide.",
+          "characters": [
+            "brother",
+            "sister"
+          ],
+          "props": []
+        }
+      ]
+    },
+    {
+      "scene": "3",
+      "title": "It strikes",
+      "layer": "reality",
+      "panels": [
+        {
+          "id": "3-p1",
+          "narration": "The sister doubles over, stomach twisting. Then her arms and legs begin to twitch.",
+          "dialogue": [],
+          "shot": "Medium shot at the dining table: a seated woman doubles over, clutching her stomach; her limbs jerk, and the empty bowl sits before her.",
+          "characters": [
+            "sister"
+          ],
+          "props": []
+        },
+        {
+          "id": "3-p2",
+          "narration": "She straightens, eyes too wide, and grins with jagged fangs. Something else speaks through her.",
+          "dialogue": [
+            {
+              "speaker": "Sister, possessed",
+              "line": "中计啦！",
+              "gloss": "Gotcha!"
+            }
+          ],
+          "shot": "Close shot at the table: a woman straightens with wide eyes and a jagged, fanged grin; across from her, a young man freezes.",
+          "characters": [
+            "sister",
+            "brother"
+          ],
+          "props": []
+        },
+        {
+          "id": "3-p3",
+          "narration": "The brother backs away. A small pale creature peeks out beside her, taunts him, then slips back inside.",
+          "dialogue": [
+            {
+              "speaker": "The creature (field-snail), beside her",
+              "line": "爸妈前怎么交待？",
+              "gloss": "What will you tell Mum and Dad?"
+            }
+          ],
+          "shot": "Medium shot at the table: a young man steps back; beside the woman’s shoulder a small pale form peeks out, then withdraws into her.",
+          "characters": [
+            "sister",
+            "brother"
+          ],
+          "props": [
+            {
+              "id": "field-snail",
+              "form": "a pale soft creature the size of a hand, thin antennae, a small knowing face"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "4",
+      "title": "Lure it out",
+      "layer": "reality",
+      "panels": [
+        {
+          "id": "4-p1",
+          "narration": "Footsteps grow in the hall. The siblings shove the empty bowl aside and set a warm, salty dish on the floor, pretending to clean.",
+          "dialogue": [],
+          "shot": "Medium shot in a small bedroom: two figures kneel by the door, listening; one slides a shallow dish across the floor as a shadow passes beneath the door.",
+          "characters": [
+            "brother",
+            "sister"
+          ],
+          "props": []
+        },
+        {
+          "id": "4-p2",
+          "narration": "The small pale creature slides from her mouth and stretches toward the bait, thin antennae twitching.",
+          "dialogue": [],
+          "shot": "Close shot low to the floor: a pale form emerges from a figure's mouth and stretches toward a dish; nearby hands hold a glass container ready.",
+          "characters": [
+            "brother",
+            "sister"
+          ],
+          "props": [
+            {
+              "id": "field-snail",
+              "form": "a pale soft creature the size of a hand, thin antennae, a small knowing face"
+            }
+          ]
+        },
+        {
+          "id": "4-p3",
+          "narration": "The lid clicks shut. The creature curls inside the glass. They sit together, shaking, and vow never to take what they do not understand.",
+          "dialogue": [
+            {
+              "speaker": "Brother",
+              "line": "封住！",
+              "gloss": "Seal it in!"
+            },
+            {
+              "speaker": "Sister",
+              "line": "别再祸害人间！",
+              "gloss": "Never harm anyone again!"
+            }
+          ],
+          "shot": "Close shot on hands forcing a lid onto a glass container; the figure beside presses down, then both sit back on the floor.",
+          "characters": [
+            "brother",
+            "sister"
+          ],
+          "props": [
+            {
+              "id": "field-snail",
+              "form": "a pale soft creature the size of a hand, thin antennae, a small knowing face"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

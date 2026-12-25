@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+<rect x="0" y="0" width="800" height="600" fill="#7fb8c9"/>
+<path d="M0 320 Q200 300 400 330 Q600 360 800 330" fill="none" stroke="#cfe8f0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 420 Q220 400 420 430 Q620 460 800 430" fill="none" stroke="#cfe8f0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M120 520 Q200 520 260 500" fill="none" stroke="#5f9aab" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(430 290) rotate(0) scale(1.6 1.6)">
+<path d="M-30 10 Q-34 -4 -20 -6 L26 -6 Q40 -2 36 10 Z" fill="#b59a7a" stroke="#1f1f24" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="0" cy="-24" r="24" fill="#7a5434" stroke="#1f1f24" stroke-width="5"/>
+<path d="M0 -24 m-14 0 a14 14 0 1 1 14 14 a9 9 0 1 1 -9 -9" fill="none" stroke="#1f1f24" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<path d="M800 140 L560 170 Q500 180 480 220 L520 240 Q540 210 600 210 L800 210 Z" fill="#e8c4a0" stroke="#1f1f24" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M480 220 Q460 260 480 300 L506 296 Q492 266 512 236" fill="#e8c4a0" stroke="#1f1f24" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M520 240 Q520 290 540 320 L566 312 Q548 282 560 250" fill="#e8c4a0" stroke="#1f1f24" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M330 340 Q430 360 530 340" fill="none" stroke="#cfe8f0" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -6,7 +6,7 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 WORKFLOW = (ROOT / ".github/workflows/vdlc-github-book.yml").read_text(encoding="utf-8")
 
 HEADINGS = ["The skills", "How they connect", "From a page to a film", "What it does", "Engine and content repositories", "One-time setup", "Run it", "Sketch draft",
-            "Quality control", "Outputs", "Exit codes and costs", "Obsidian vault"]
+            "Quality control", "Outputs", "Cartoon", "Exit codes and costs", "Obsidian vault"]
 
 
 def _section(heading: str) -> str:
@@ -258,3 +258,20 @@ def test_from_page_to_film_names_every_skill() -> None:
     section = _section("From a page to a film")
     for skill in SKILLS:
         assert f"`{skill}`" in section, skill
+
+
+def test_cartoon_section_links_the_cartoon_doc() -> None:
+    assert "(docs/vdlc-cartoon.md)" in _section("Cartoon") and (ROOT / "docs/vdlc-cartoon.md").exists()
+
+
+def test_the_cartoon_section_follows_the_workflow_and_the_commands() -> None:
+    section = _section("Cartoon")
+    workflow = (ROOT / ".github/workflows/vdlc-github-cartoon.yml").read_text(encoding="utf-8")
+    for name in re.findall(r"^    name: (\d · .+)$", workflow, re.M):
+        assert f"**{name}**" in section, name
+    commands = (ROOT / "vdlc_cartoon/__main__.py").read_text(encoding="utf-8")
+    for command in ("cast", "lines", "acting", "voices", "sound", "film"):
+        assert f"`{command}`" in section and f'"{command}"' in commands, command
+    for reply in ("/line", "/acting", "/film"):
+        assert f"`{reply}`" in section
+    assert "requirements-cartoon.txt" in section and (ROOT / "requirements-cartoon.txt").exists()

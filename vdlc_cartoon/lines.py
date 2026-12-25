@@ -278,8 +278,10 @@ def edits(script: dict[str, Any], reply: str, terms: list[str] | tuple[str, ...]
     """Several /line rows, whose numbers are those the author sees: so the last line changes first."""
     rows = [row for row in reply.replace("\r", "").splitlines() if row.strip()]
     numbers = [re.match(r"\s*/line\s+(\d{1,3})\s", row) for row in rows]
-    if len(rows) < 2 or not all(numbers):
+    if sum(map(bool, numbers)) < 2:
         return edit(script, reply, terms)
+    if not all(numbers):
+        raise LinesError(f"every row starts with /line and a number, not {rows[numbers.index(None)].strip()[:60]!r}")
     if len({int(number[1]) for number in numbers if number}) < len(rows):
         raise LinesError("one line is changed twice")
     for _, row in sorted(((int(number[1]), row) for number, row in zip(numbers, rows) if number), reverse=True):

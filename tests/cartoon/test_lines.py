@@ -11,7 +11,7 @@ import pytest
 from vdlc_cartoon.__main__ import main
 from vdlc_cartoon.book import CartoonInputError, read_book
 from vdlc_cartoon.cast import build, cast_film
-from vdlc_cartoon.lines import (LinesError, arrange, book_lines, edit, lines_film, lines_prompt, plain_lines, read_script,
+from vdlc_cartoon.lines import (LinesError, arrange, book_lines, edit, edits, lines_film, lines_prompt, plain_lines, read_script,
                                 seconds, sentences, show)
 
 STUDIO = Path(__file__).parent / "studio"
@@ -229,6 +229,16 @@ def test_the_authors_replies() -> None:
                        ("/line 3 Hello Pixar", "blocked term"), ("/line 3 " + "word " * 13, "at most 12 words")):
         with pytest.raises(LinesError, match=why):
             edit(script, reply, ["pixar"])
+
+
+def test_several_rows_use_the_numbers_that_the_author_sees() -> None:
+    script = {"film": "f", "title": "T", "source": "ollama", "lines": arrange(version_b(), BOOK, CAST, [])}
+    changed = edits(script, "/line 1 drop\n\n/line 6 For me?\n")
+    assert "- **5. Field snail:** For me?" in show(changed, CAST)
+    with pytest.raises(LinesError, match="changed twice"):
+        edits(script, "/line 1 drop\n/line 1 Hi")
+    with pytest.raises(LinesError, match="every row starts with /line and a number, not 'and a word'"):
+        edits(script, "/line 1 drop\nand a word\n/line 2 Hi")
 
 
 def test_the_command(film: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

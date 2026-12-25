@@ -1,6 +1,6 @@
 # VDLC cartoon: status
 
-Design: [`docs/vdlc-cartoon.md`](../../docs/vdlc-cartoon.md) · Base branch: `main` · State: in progress
+Design: [`docs/vdlc-cartoon.md`](../../docs/vdlc-cartoon.md) · Base branch: `main` · State: complete
 
 | Piece | Repository | Feature | Issue | Pull request | Status |
 | :-- | :-- | :-- | :-- | :-- | :-- |
@@ -12,7 +12,7 @@ Design: [`docs/vdlc-cartoon.md`](../../docs/vdlc-cartoon.md) · Base branch: `ma
 | 6: The film | .vdlc-films | `028-vdlc-cartoon-piece-6-the-film` | [198](https://github.com/ly2xxx/.vdlc-films/issues/198) | [203](https://github.com/ly2xxx/.vdlc-films/pull/203) | merged |
 | 7: The workflow | .vdlc-films, yang_film_studio | `029-vdlc-cartoon-piece-7-the-workflow` | [205](https://github.com/ly2xxx/.vdlc-films/issues/205) | [210](https://github.com/ly2xxx/.vdlc-films/pull/210) | merged |
 | 8: The skill | vdlc-plugin | none, built directly | none | [8](https://github.com/ly2xxx/vdlc-plugin/pull/8) | merged |
-| 9: The README | .vdlc-films | | | | planned |
+| 9: The README | .vdlc-films | `030-vdlc-cartoon-piece-9-the-readme` | [216](https://github.com/ly2xxx/.vdlc-films/issues/216), [218](https://github.com/ly2xxx/.vdlc-films/issues/218) | [221](https://github.com/ly2xxx/.vdlc-films/pull/221) | merged |
 
 Status is one of: `planned`, `building` (the run has started), `in review` (the
 pipeline's pull request is open), `merged`.
@@ -23,7 +23,7 @@ added piece 9.
 
 ## Next
 
-Build piece 9.
+Nothing: all nine pieces are merged.
 
 ## Deviations and follow-ups
 
@@ -66,3 +66,6 @@ Build piece 9.
 - Piece 9: the first plan wrote the README's prose itself and guessed that a show is made from
   a book or a cartoon. The design now says what is true of each skill, and the plan was made
   again.
+- Piece 9: each skill's lead-ins are a short list, not one long line; the diagram has a
+  row for each product; the `## Cartoon` section is a full reference like its neighbours.
+  Drawn with Mermaid: the archify skill was not installed.

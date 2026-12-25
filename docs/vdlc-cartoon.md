@@ -163,14 +163,29 @@ Repository `ly2xxx/vdlc-plugin`: the skill `vdlc-github-cartoon`, a section in
 `README.md` of this repository explains every skill of the `vdlc-github` plugin and how
 they connect, for a reader who has never seen the project.
 
-- First what you get and which skill makes it: `vdlc-github-setup`, `vdlc-github-book`,
-  `vdlc-github-cartoon`, `vdlc-github-show`; for each: when to use it, what to say, what
-  it gives back, what only a person decides.
-- One diagram of the connections: skills, workflows, engines, the studio and what passes
-  between them. Drawn with the archify skill where the session has it, else as Mermaid,
-  which GitHub shows by itself.
-- The headings, in this order, above the reference: `## The skills` (a table and a short
-  paragraph for each), `## How they connect` (the diagram), `## From a page to a film`.
-- The engine's own reference (inputs, variables, local commands) stays word for word, below
-  that, from `## What it does`, with a new `## Cartoon` before `## Exit codes and costs`.
-  `tests/test_readme.py` keeps passing, with a check that every skill is named.
+- The title and the opening paragraph are rewritten for that reader. Then three headings,
+  above the reference: `## The skills` (a table, and a short paragraph for each: when to use
+  it, what to say, what it gives back, what only a person decides), `## How they connect`
+  (the diagram), `## From a page to a film`.
+- The engine's own reference stays word for word from `## What it does`, with a new
+  `## Cartoon` before `## Exit codes and costs`.
+- One diagram, drawn with the archify skill where the session has it, else as Mermaid.
+- `tests/test_readme.py` keeps passing, with a check that every skill is named.
+- **The plan gives the headings, these facts and the tests, not the prose**: the builder
+  writes it from the skills' own files in `ly2xxx/vdlc-plugin`, which the plan can't see.
+
+What is true of the skills, and must not be said otherwise:
+
+- `vdlc-github-setup` makes a studio ready for books, cartoons, shows or all of them. Only
+  the person enters secrets.
+- `vdlc-github-book`: photos of a storyboard become a picture book, a PDF in a pull request.
+- `vdlc-github-cartoon`: a finished book, with a drawing for every panel, becomes a film.
+  Nothing is recorded before the person has read the added lines and says `/film`.
+- `vdlc-github-show`: a **news story of the day** becomes a stand-up episode, by itself every
+  day. A show **never uses a book or a cartoon**, and none of them uses a show. The shows live in
+  the studio, `shows/<show>/`; their engine is `ly2xxx/.vdlc-shows`.
+- Skill → short workflow in the studio → engine → pull request in the studio, for each of the
+  three. Two things pass between them: the finished book goes to the cartoon, and the shows'
+  engine lends the cartoon its voices and film code.
+- Books and cartoons: this repository, packages `vdlc` and `vdlc_cartoon`. Videos are downloads
+  for 30 days, never committed.

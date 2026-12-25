@@ -63,3 +63,6 @@ Build piece 9.
   [pull request 181](https://github.com/ly2xxx/yang_film_studio/pull/181). Claude looked at two
   moments of every line before filming, not at the video itself: the artifact can't be
   downloaded from a cloud session. Yang listens and compares it with the test.
+- Piece 9: the first plan wrote the README's prose itself and guessed that a show is made from
+  a book or a cartoon. The design now says what is true of each skill, and the plan was made
+  again.

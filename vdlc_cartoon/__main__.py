@@ -8,6 +8,7 @@ from vdlc_cartoon.acting import acting_film
 from vdlc_cartoon.book import CartoonInputError
 from vdlc_cartoon.cast import cast_film
 from vdlc_cartoon.lines import lines_film
+from vdlc_cartoon.page import page
 from vdlc_cartoon.request import output, request_run
 
 
@@ -19,7 +20,7 @@ def build_parser() -> argparse.ArgumentParser:
     lines = commands.add_parser("lines", help="Write the film's words: the book's, and short added lines.")
     lines.add_argument("film")
     lines.add_argument("--note", default="", help="What to change: the lines are written again.")
-    lines.add_argument("--reply", default="", help='One change: "/line 3 new words" or "/line 3 drop".')
+    lines.add_argument("--reply", default="", help='Changes, one a row: "/line 3 new words" or "/line 3 drop".')
     lines.add_argument("--force", action="store_true", help="Write them again.")
     acting = commands.add_parser("acting", help="Plan the camera and what people and props do.")
     acting.add_argument("film")
@@ -32,12 +33,20 @@ def build_parser() -> argparse.ArgumentParser:
             step.add_argument("--stills", action="store_true", help="Only a picture of each panel, in films/<film>/cartoon/stills; needs no sound.")
     request = commands.add_parser("request", help="In GitHub Actions: what this run is asked to do.")
     request.add_argument("--pull", help="A file with the pull request, as GitHub's API gives it, when the run answers a reply.")
+    text = commands.add_parser("page", help="Print the text of the cartoon's pull request.")
+    text.add_argument("film")
+    text.add_argument("--address", default="", help="Where the film's folder is shown on GitHub, at one commit.")
+    text.add_argument("--video", default="", help="The finished film's download.")
+    text.add_argument("--run", default="", help="The run's own page.")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        if args.command == "page":
+            print(page(args.film, args.address, args.video, args.run), end="")
+            return 0
         if args.command == "request":
             report, clean = request_run(args.pull)
         elif args.command == "cast":

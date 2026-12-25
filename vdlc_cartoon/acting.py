@@ -1,6 +1,7 @@
 """Plan what moves: a camera for each picture and cues tied to the film's lines, in cartoon/acting.json."""
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,12 @@ PERSON = {"look": "a name or a side", "face": "one of " + ", ".join(FACES), "poi
 PROP = {"slide": "a name or a side", "hop": "a name or a side", "shake": "", "rise": "", "drop": "", "appear": "", "vanish": ""}
 SOUNDS = ("footsteps", "door", "clunk", "slither", "whoosh", "splash", "engine", "birds", "traffic")
 MAX_CUES = 8   # a picture
+MOVES = {"hold": "hold", "zoom-in": "push-in", "zoom-out": "pull-back", "pan-left": "pan-left", "pan-right": "pan-right"}
+MOOD_FACES = {"happy": "smile", "excited": "smile", "shock": "scared", "deadpan": "calm"}
+HEARD = (("footsteps", r"footsteps?|steps grow"), ("door", r"doors?|knock\w*"), ("clunk", r"lid|clicks?|slams?|shuts?"),
+         ("slither", r"slides?|slither\w*|crawls?"), ("splash", r"splash\w*|paddy|pond|stew|pours?"),
+         ("whoosh", r"flies|fl(?:ew|ying)|rush\w*|falls?|spins?|vanish\w*|crash\w*"), ("engine", r"cars?|bus|engine|drives?|plane"),
+         ("traffic", r"traffic|street|commut\w*|city"), ("birds", r"birds?|fields?|countryside|garden|morning"))
 
 
 class ActingError(ValueError):
@@ -81,6 +88,45 @@ def _cue(cue: Any, panel: str, lines: list[dict[str, Any]], people: list[str], p
     else:
         raise ActingError(f"{panel}: {who!r} is not in the picture")
     return {"line": line["id"], "at": at, "who": who, "do": do, "to": to}
+
+
+def default_plan(script: dict[str, Any], cast: dict[str, Any], shots: dict[str, str]) -> dict[str, Any]:
+    """The film without a model: people look at who speaks, moods set faces, and the words make the sounds."""
+    panels: dict[str, dict[str, Any]] = {}
+    for line in script["lines"]:
+        name = line["panel"]
+        people, _ = cast_of(name, cast)
+        entry = panels.setdefault(name, {"camera": {"move": MOVES.get(shots.get(name, ""), "push-in"), "on": ""}, "cues": []})
+        cues, here = entry["cues"], [who for who in line["who"].split("+") if who in people]
+
+        def add(who: str, do: str, to: str, at: str = "start") -> None:
+            if len(cues) < MAX_CUES:
+                cues.append({"line": line["id"], "at": at, "who": who, "do": do, "to": to})
+
+        if line["who"] == "narrator":
+            used = {cue["to"] for cue in cues if cue["do"] == "sound"}
+            for sound, words in HEARD:
+                found = re.search(rf"\b(?:{words})\b", line["text"], re.IGNORECASE)
+                if found and sound not in used and len(used) < 2:
+                    add("room", "sound", sound, found.group(0))
+                    used.add(sound)
+            continue
+        for who in here:
+            if line["mood"]:
+                add(who, "face", MOOD_FACES[line["mood"]])
+        for who in people:
+            if who not in here:
+                add(who, "look", here[0] if here else "right")
+    return {"panels": panels}
+
+
+def read_shots(film: Path) -> dict[str, str]:
+    """The camera moves of the book's animatic, when it has one."""
+    try:
+        shots = json.loads((film / "book" / "shots.json").read_text(encoding="utf-8"))["shots"]
+        return {str(shot["panel"]): str(shot["move"]) for shot in shots}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
 
 
 def read_acting(film_path: str | Path, script: dict[str, Any], cast: dict[str, Any]) -> dict[str, Any]:

@@ -1,17 +1,19 @@
 """What moves: the simple plan for the three books, the rules, and what happens without a good answer."""
 
+import copy
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from vdlc_cartoon.acting import ActingError, check, read_acting
+from vdlc_cartoon.acting import ActingError, check, default_plan, read_acting, read_shots
 from vdlc_cartoon.book import CartoonInputError, read_book
 from vdlc_cartoon.cast import build
 from vdlc_cartoon.lines import plain_lines
 
 STUDIO = Path(__file__).parent / "studio"
+FILMS = sorted((STUDIO / "films").iterdir())
 
 
 def ready(film: Path) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
@@ -21,6 +23,27 @@ def ready(film: Path) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
 
 
 BOOK, SCRIPT, CAST = ready(STUDIO / "films/002-field-snail")
+
+
+@pytest.mark.parametrize("film", FILMS, ids=lambda film: film.name)
+def test_the_simple_plan_can_be_played_for_every_book(film: Path) -> None:
+    book, script, cast = ready(film)
+    plan = default_plan(script, cast, read_shots(film))
+    assert list(check(plan, script, cast)) == [panel["id"] for panel in book["panels"]]
+    assert check(plan, script, cast) == plan["panels"]
+
+
+def test_the_simple_plan_follows_the_words() -> None:
+    script = copy.deepcopy(SCRIPT)
+    where = next(number for number, line in enumerate(script["lines"]) if line["text"] == "Never harm anyone again!")
+    script["lines"][where]["mood"] = "shock"
+    script["lines"].insert(where, script["lines"][where] | {"id": "4-p3-9", "who": "mum", "mood": "happy", "text": "Hello?", "added": True})
+    plan = default_plan(script, CAST, {"4-p3": "zoom-out"})["panels"]
+    cues = [(cue["who"], cue["do"], cue["to"]) for cue in plan["4-p3"]["cues"]]
+    assert ("room", "sound", "clunk") in cues and ("sister", "face", "scared") in cues and ("brother", "look", "sister") in cues
+    assert ("brother", "look", "right") in cues   # somebody who is not in the picture
+    assert plan["4-p3"]["camera"] == {"move": "pull-back", "on": ""} and plan["1-p1"]["camera"]["move"] == "push-in"
+    assert plan["4-p1"]["cues"][0] == {"line": "4-p1-1", "at": "Footsteps", "who": "room", "do": "sound", "to": "footsteps"}
 
 
 def cue(**change: str) -> dict[str, Any]:

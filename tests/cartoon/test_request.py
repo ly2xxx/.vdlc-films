@@ -24,9 +24,20 @@ def test_the_replies(text: str, found: tuple[str, str] | None) -> None:
     assert read_reply(text) == found
 
 
+SIGNED = "\n\n---\n_Sent from somewhere_"
+
+
+@pytest.mark.parametrize("text", ["/line 1 Hi.\n/line 2 drop", "/line 1 Wait --- what?", "/lines make Mum funnier", "/film", "/acting"])
+def test_a_signature_is_no_part_of_a_reply(text: str) -> None:
+    assert read_reply(text + SIGNED) == read_reply(text) and "Sent" not in str(read_reply(text + SIGNED))
+    assert read_reply((text + SIGNED).replace("\n", "\r\n")) == read_reply(text)
+
+
 def test_lines_without_a_wish_says_what_is_missing() -> None:
     with pytest.raises(CartoonInputError, match="what to change after /lines"):
         read_reply("/lines  ")
+    with pytest.raises(CartoonInputError, match="what to change after /lines"):
+        read_reply("/lines" + SIGNED)
 
 
 def test_a_reply_on_the_cartoons_pull_request() -> None:

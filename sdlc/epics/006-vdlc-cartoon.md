@@ -55,3 +55,5 @@ Build piece 8, and try it on Field Snail.
   repository a reply belongs to.
 - Piece 8, first real run: a close-up of a thing that comes later or moves showed the empty
   place. The camera now waits for it and follows it, and nothing slides off the page.
+- Piece 8: a signature under a reply was read as part of the lines. What stands below a rule
+  (`---`) is left out now, and a row that is no `/line` is named.

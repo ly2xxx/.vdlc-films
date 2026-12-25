@@ -23,7 +23,7 @@ def film_name(text: str) -> str:
 
 def read_reply(text: str) -> tuple[str, str] | None:
     """What to do and its words; None for a comment that is no reply to the cartoon."""
-    text = text.replace("\r", "").strip()
+    text = re.split(r"^[ \t]*---[ \t]*$", text.replace("\r", ""), maxsplit=1, flags=re.MULTILINE)[0].strip()   # below a rule is a signature
     word = text.split(maxsplit=1)[0] if text else ""
     if word not in REPLIES:
         return None

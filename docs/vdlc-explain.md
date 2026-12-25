@@ -9,7 +9,7 @@ Built in 8 pieces, in order.
 
 ```text
 setup, once        caller workflow · label · Ollama key · "Actions may open pull requests"
-start a guide      1 read the code → 2 draw the map → 3 write the lines → 4 ✋ pull request
+start a guide      1 read the code, draw the map → 2 write the lines → 3 draw stills → 4 ✋ pull request
 the owner          checks the map and the lines; /map note · /line 3 new words · /lines note
 /film reply        5 voices → 6 sound → 7 the two films → 8 links on the pull request
 ```
@@ -89,7 +89,11 @@ Read on Dec 25, 2026 (`main` at 6c8a9e8).
 
 ## Done
 
-Nothing yet.
+- **Piece 1** (`vdlc_explain/scan.py`): `files(root)`, `mask(text)`, `outline(root, focus)`, `read(root, paths)`,
+  `scan(root, focus, paths, out)`, `clean_focus(root, focus)`, `GUIDE = "docs/explain"`, `HIDDEN = "[hidden]"`, and
+  `ExplainInputError(ValueError)` for exit 2. The command is `python -m vdlc_explain [--root R] scan [--focus F] [--read PATH…]
+  [--out FILE]`; `__main__.py` has `build_parser()`, `run(args)`, `main(argv)`. Test fixture `repository(files, name)`
+  in `tests/explain/conftest.py`. Links are never listed; a workflow is read with yaml.
 
 ## Piece 1: Read the code
 
@@ -153,6 +157,7 @@ Nothing yet.
   a joke states no fact; numbers, names and paths must be in the map; at most 14 words a
   sentence; at most 150 words for everyone, 250 for developers.
 - For everyone: no paths, no commands, and a term only if `words` explains it.
+- `--for everyone`, `developer` or `both` chooses the films; later steps make the films that have lines.
 - `/line 3 …`, `/line 3 drop` and `/lines note` work as in the cartoon. When the model fails twice, the
   film uses the map's own `plain` or `dev` sentences, without jokes.
 
@@ -168,13 +173,15 @@ Nothing yet.
 - Text is measured with the font: it shrinks to a minimum, then breaks into two rows; never cut or
   drawn over. A belt shows at most three machines at once and moves along.
 - Captions are one phrase, at the bottom, off the faces.
+- `timeline.py` is built here, because the stills need it: `silent(lines)` guesses how long each line takes,
+  `timeline(map, film, lines, recorded)` places scenes, lines, captions and sounds.
 - `explain-tests.yml` runs `tests/explain` with the cartoon's packages, as `cartoon-tests.yml` does for
   the cartoon. Without them, a test that needs one is skipped (`skipif`), never left out.
 - Tests: longest labels, 2 and 6 stops, no decisions, one part; every text box inside its shape.
 
 ## Piece 6: The films
 
-`timeline.py`, `sound.py`, `film.py`, commands `voices`, `sound`, `film`.
+`sound.py`, `film.py`, commands `voices`, `sound`, `film`, with piece 5's `timeline.py`.
 
 - A scene lasts as long as its lines; movements are timed to the words that name them.
 - The cartoon's voices, sounds and music, the shows' mix and renderer; nothing is copied.
@@ -190,7 +197,8 @@ Nothing yet.
   (`everyone`, `developer`, `both`). An empty issue is enough. Any default branch name.
 - Replies `/map note`, `/line`, `/lines note`, `/film`, only on `explain/guide`, only from an owner,
   member or collaborator. `/map` also writes the lines again.
-- The job that reads the code and holds the key can't write to the repository.
+- The job that reads the code and holds the key can't write to the repository. The map is always made from, and
+  checked against, the newest commit of the default branch.
 - The films are artifacts for 90 days or the repository's shorter limit. The final comment says how to keep one: attach it
   to a comment, where GitHub plays it.
 - `/film` runs `check` first and stops when a quote is gone from the branch's code.

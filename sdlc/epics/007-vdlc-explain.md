@@ -4,7 +4,7 @@ Design: [`docs/vdlc-explain.md`](../../docs/vdlc-explain.md) · Base branch: `ma
 
 | Piece | Repository | Feature | Issue | Pull request | Status |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 1: Read the code | .vdlc-films | | | | planned |
+| 1: Read the code | .vdlc-films | `031-vdlc-explain-piece-1-read-the` | [224](https://github.com/ly2xxx/.vdlc-films/issues/224) | [232](https://github.com/ly2xxx/.vdlc-films/pull/232) | merged |
 | 2: The map | .vdlc-films | | | | planned |
 | 3: The page | .vdlc-films | | | | planned |
 | 4: The lines | .vdlc-films | | | | planned |
@@ -22,8 +22,10 @@ The first real guide is the film studio's, for Yang to examine the next day.
 
 ## Next
 
-Start piece 1.
+Piece 2.
 
 ## Deviations and follow-ups
 
-None yet.
+- Piece 1: a value is hidden when it looks like a secret, not after every name with KEY in it. The secret scan
+  stopped it on two values invented for a test; both are named by fingerprint in `.gitleaksignore`.
+- `timeline.py` moved from piece 6 to piece 5: the stills need it.

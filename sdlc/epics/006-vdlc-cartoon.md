@@ -10,7 +10,7 @@ Design: [`docs/vdlc-cartoon.md`](../../docs/vdlc-cartoon.md) · Base branch: `ma
 | 4: The acting plan | .vdlc-films | `026-vdlc-cartoon-piece-4-the-acting` | [185](https://github.com/ly2xxx/.vdlc-films/issues/185) | [189](https://github.com/ly2xxx/.vdlc-films/pull/189) | merged |
 | 5: Voices and sound | .vdlc-films | `027-vdlc-cartoon-piece-5-voices-and` | [191](https://github.com/ly2xxx/.vdlc-films/issues/191) | [196](https://github.com/ly2xxx/.vdlc-films/pull/196) | merged |
 | 6: The film | .vdlc-films | `028-vdlc-cartoon-piece-6-the-film` | [198](https://github.com/ly2xxx/.vdlc-films/issues/198) | [203](https://github.com/ly2xxx/.vdlc-films/pull/203) | merged |
-| 7: The workflow | .vdlc-films, yang_film_studio | | | | planned |
+| 7: The workflow | .vdlc-films, yang_film_studio | `029-vdlc-cartoon-piece-7-the-workflow` | [205](https://github.com/ly2xxx/.vdlc-films/issues/205) | [210](https://github.com/ly2xxx/.vdlc-films/pull/210) | merged |
 | 8: The skill | vdlc-plugin | | | | planned |
 | 9: The README | .vdlc-films | | | | planned |
 
@@ -23,7 +23,7 @@ added piece 9.
 
 ## Next
 
-Build piece 7.
+Build piece 8, and try it on Field Snail.
 
 ## Deviations and follow-ups
 
@@ -50,3 +50,6 @@ Build piece 7.
   `voices` first.
 - Piece 6: phases 1 and 2 changed places, because the camera decides where a caption can
   go; the tests ask the stage's objects, so the drawings carry no marks for them.
+- Piece 7: the plan drew the stills before the acting and started `/line` at job 1; the
+  design's order is built. The pull request's file, not the comment, says which branch and
+  repository a reply belongs to.

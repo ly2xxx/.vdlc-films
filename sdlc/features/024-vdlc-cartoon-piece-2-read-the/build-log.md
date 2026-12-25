@@ -19,3 +19,13 @@ Status: done.
 Deviations: the tests run on copies of the three real books from the studio, as the design asks, not on invented ones. `mouth` is true or false and `eyes` a number, because the marks in the drawing already say which shapes they are; `arms` holds points for the same reason.
 
 Checked with `sdlc_stage.py verify --phase 2`: exit code 0.
+
+## Phase 3: Name people and write cast
+
+Status: done.
+
+`cast_film` names the people and the speakers and writes `cartoon/cast.json`; what nobody can name is `extra-N` with a `warn` row.
+
+Deviations: when two signs disagree the design's order decides, so no conflict rule. A speaker without a card, such as Co-worker 1, gets a voice and a name too. `read_cast` raises when there is no file, because every later step needs it. `build` returns the cast alone; the rows come from the names.
+
+Checked with `sdlc_stage.py verify --phase 3`: exit code 0.

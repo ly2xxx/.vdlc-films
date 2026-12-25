@@ -1,0 +1,4 @@
+# False alarms of the secret scan, one exact finding each. Never a pattern or a whole file; a real key is removed and revoked instead.
+# Values invented for the test that such values are hidden (tests/explain/test_mask_read.py)
+0885bbd3d2c6281ee78614f7379f019982e42c2c:tests/explain/test_mask_read.py:generic-api-key:43
+0885bbd3d2c6281ee78614f7379f019982e42c2c:tests/explain/test_mask_read.py:generic-api-key:44

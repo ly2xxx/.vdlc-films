@@ -159,6 +159,58 @@ def test_a_close_up_ends_on_the_face() -> None:
     assert wide < 600 and abs(x - shot.actors["sister"].head[0]) < 1 and abs(y - shot.actors["sister"].head[1]) < wide * 9 / 32
 
 
+def seen(shot: Any, t: float) -> tuple[float, float, float]:
+    """The view at a moment, read back from the drawing: its middle and its width."""
+    size, x, y = map(float, re.search(r"scale\(([\d.]+)\) translate\((-?[\d.]+) (-?[\d.]+)\)", shot.svg(t)).groups())
+    return -x, -y, WIDTH / size
+
+
+def test_a_close_up_waits_for_what_is_not_there_yet() -> None:
+    for do in ("appear", "rise", "drop"):
+        change = cues("4-p2-1", ("prop-1", do, ""), camera="close-up", on="prop-1")
+        change["cues"][0]["at"] = "end"
+        film = stage("002-field-snail", {"4-p2": change}, extra=[{"id": "4-p2-9", "panel": "4-p2", "who": "field-snail", "text": "Is that free?"}])
+        shot = picture(film, "4-p2")
+        end = next(line["end"] for line in film.plan["lines"] if line["id"] == "4-p2-1")
+        assert seen(shot, end - 0.1) == pytest.approx(shot.views[0], abs=0.1), do   # still the whole picture
+        assert seen(shot, shot.end)[2] < 0.7 * shot.views[0][2], do
+
+
+def test_a_close_up_leaves_what_has_gone() -> None:
+    film = stage("002-field-snail", {"4-p2": cues("4-p2-1", ("prop-1", "vanish", ""), camera="close-up", on="prop-1")})
+    shot = picture(film, "4-p2")
+    assert seen(shot, shot.end) == pytest.approx(shot.views[0], abs=0.1)
+
+
+def test_a_close_up_follows_what_moves() -> None:
+    for do, to in (("slide", "right"), ("hop", "left"), ("slide", "down")):
+        film = stage("002-field-snail", {"4-p2": cues("4-p2-1", ("prop-1", do, to), camera="close-up", on="prop-1")})
+        shot = picture(film, "4-p2")
+        prop, (x, y, wide) = shot.actors["prop-1"], seen(shot, shot.end)
+        dx, dy = prop.moved(shot.end, shot)
+        assert (dx, dy) != (0, 0)
+        for px, py in prop.points:   # all of it in view, above the captions
+            assert abs(px + dx - x) < wide / 2 and -wide * 9 / 32 < py + dy - y < wide * 9 / 32 * 0.65, (do, to)
+
+
+def test_nothing_slides_off_the_page() -> None:
+    moves = [("prop-1", "slide", "down")] * 4
+    film = stage("002-field-snail", {"4-p2": cues("4-p2-1", *moves)})
+    shot = picture(film, "4-p2")
+    prop = shot.actors["prop-1"]
+    assert max(y for _, y in prop.points) + prop.moved(shot.end, shot)[1] <= 591
+
+
+def test_leaning_in_cuts_nobody_through_the_head() -> None:
+    film = stage("002-field-snail", extra=[{"id": f"1-p2-{8 + n}", "panel": "1-p2", "who": who, "text": "Too close."} for n, who in enumerate(("brother", "sister"))])
+    shot = picture(film, "1-p2")
+    assert len(shot.closer) == 2
+    for _, (x, _, wide) in shot.closer:
+        for actor in shot.actors.values():
+            if isinstance(actor, Person):
+                assert wide >= 0.86 * shot.full or abs(abs(actor.head[0] - x) - wide / 2) >= 32 * actor.size
+
+
 def test_the_camera_leans_in_on_who_speaks() -> None:
     film = stage("002-field-snail", extra=[{"id": "4-p1-8", "panel": "4-p1", "who": "sister", "text": "Mum is coming!"},
                                            {"id": "4-p1-9", "panel": "4-p1", "who": "mum", "text": "Hello?"}])

@@ -3,7 +3,7 @@
 Asked for by Yang on Dec 25, 2026. A picture book ends in a silent animatic. This epic
 turns the same book into a cartoon: a narrator, characters who talk and move, sounds and
 captions, in English, 1280×720. Yang watched a two-version test of The Field Snail's last
-scene and chose version B: the book's words plus a few added lines. Built in 8 pieces, in
+scene and chose version B: the book's words plus a few added lines. Built in 9 pieces, in
 order. Pieces 1, 7 (caller) and 8 touch other repositories.
 
 ```text
@@ -189,3 +189,17 @@ Repository `ly2xxx/vdlc-plugin`: the skill `vdlc-github-cartoon`, a section in
 - New drawings label their pieces (`id="who:sister"`, `id="prop:jar"`), which
   `figures.py` reads first.
 - Closing: The Field Snail made by the workflow, watched beside Yang's test.
+
+## Piece 9: The README
+
+`README.md` of this repository explains every skill of the `vdlc-github` plugin and how
+they connect, for a reader who has never seen the project.
+
+- First what you get and which skill makes it: `vdlc-github-setup`, `vdlc-github-book`,
+  `vdlc-github-cartoon`, `vdlc-github-show`; for each: when to use it, what to say, what
+  it gives back, what only a person decides.
+- One diagram of the connections: skills, workflows, engines, the studio and what passes
+  between them. Drawn with the archify skill where the session has it, else as Mermaid,
+  which GitHub shows by itself.
+- The engine's own reference (inputs, variables, local commands) stays, below that.
+  `tests/test_readme.py` keeps passing, with a check that every skill is named.

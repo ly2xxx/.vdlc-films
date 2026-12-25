@@ -1,6 +1,6 @@
 # VDLC cartoon: status
 
-Design: [`docs/vdlc-cartoon.md`](../../docs/vdlc-cartoon.md) · Base branch: `main` · State: design, waiting for approval
+Design: [`docs/vdlc-cartoon.md`](../../docs/vdlc-cartoon.md) · Base branch: `main` · State: in progress
 
 | Piece | Repository | Feature | Issue | Pull request | Status |
 | :-- | :-- | :-- | :-- | :-- | :-- |
@@ -12,15 +12,18 @@ Design: [`docs/vdlc-cartoon.md`](../../docs/vdlc-cartoon.md) · Base branch: `ma
 | 6: The film | .vdlc-films | | | | planned |
 | 7: The workflow | .vdlc-films, yang_film_studio | | | | planned |
 | 8: The skill | vdlc-plugin | | | | planned |
+| 9: The README | .vdlc-films | | | | planned |
 
 Status is one of: `planned`, `building` (the run has started), `in review` (the
 pipeline's pull request is open), `merged`.
 
 Decision (Yang, Dec 25, 2026): version B of the test, the book's words plus added lines.
+Yang approved the design the same day, asked Claude to merge each piece when green, and
+added piece 9.
 
 ## Next
 
-Yang approves the design.
+Start piece 1.
 
 ## Deviations and follow-ups
 

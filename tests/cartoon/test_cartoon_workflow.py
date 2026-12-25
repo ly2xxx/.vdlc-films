@@ -1,0 +1,81 @@
+"""The cartoon's workflow: its jobs, what they save, and nothing that a person wrote inside a script."""
+
+import re
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+FLOW = yaml.safe_load((ROOT / ".github/workflows/vdlc-github-cartoon.yml").read_text(encoding="utf-8"))
+ACTIONS = {name: yaml.safe_load((ROOT / f".github/actions/{name}/action.yml").read_text(encoding="utf-8")) for name in ("cartoon-prepare", "cartoon-save")}
+JOBS = FLOW["jobs"]
+
+
+def on(flow: dict[Any, Any]) -> dict[str, Any]:
+    return flow.get("on", flow.get(True))   # YAML reads a bare "on" as true
+
+
+def steps() -> list[tuple[str, dict[str, Any]]]:
+    return [(name, step) for name, job in JOBS.items() for step in job["steps"]] + [
+        (name, step) for name, action in ACTIONS.items() for step in action["runs"]["steps"]]
+
+
+def test_the_jobs_say_what_they_do() -> None:
+    assert [job["name"] for job in JOBS.values()] == [
+        "Read the request", "1 · Read the book", "2 · Write the lines", "3 · Plan the acting", "4 · ✋ Open the pull request",
+        "5 · Record the voices", "6 · Mix the sound", "7 · Film", "8 · Link the video", "Say what went wrong"]
+    assert all(job["timeout-minutes"] <= 45 for job in JOBS.values())
+
+
+def test_nothing_is_recorded_or_filmed_before_somebody_replies_film() -> None:
+    assert JOBS["voices"]["if"] == "needs.request.outputs.do == 'film'"
+    assert (JOBS["sound"]["needs"], JOBS["film"]["needs"], JOBS["link"]["needs"]) == (["request", "voices"], ["request", "sound"], ["request", "film"])
+    assert JOBS["cast"]["if"] == "needs.request.outputs.do == 'lines'"
+    assert "== 'line')" in JOBS["lines"]["if"] and "== 'acting')" in JOBS["acting"]["if"]
+
+
+def test_a_studio_calls_it_with_three_words_and_one_secret() -> None:
+    call = on(FLOW)["workflow_call"]
+    assert set(on(FLOW)) == {"workflow_call"} and set(call["inputs"]) == {"film", "step", "note"} and set(call["secrets"]) == {"OLLAMA_API_KEY"}
+
+
+def test_no_script_holds_an_expression_and_every_script_parses() -> None:
+    for name, step in steps():
+        if "run" in step:
+            assert "${{" not in step["run"], (name, step["name"])
+            assert subprocess.run(["bash", "-n"], input=step["run"], text=True).returncode == 0, (name, step["name"])
+
+
+def test_other_peoples_actions_are_pinned_and_the_engine_is_this_files_commit() -> None:
+    for name, step in steps():
+        if "uses" in step:
+            assert re.fullmatch(r"\./\.vdlc-engine/\.github/actions/cartoon-(prepare|save)|[\w./-]+@[0-9a-f]{40}", step["uses"]), (name, step["uses"])
+    for name, job in JOBS.items():
+        if name != "problem":
+            engine = next(step for step in job["steps"] if step["name"].startswith("Get the engine"))
+            assert engine["with"]["ref"] == "${{ job.workflow_sha }}" and engine["with"]["persist-credentials"] is False
+
+
+def test_sound_and_video_are_artifacts_and_never_committed() -> None:
+    kept = {step["with"]["name"]: step["with"]["retention-days"] for _, step in steps() if "upload-artifact" in step.get("uses", "")}
+    assert kept == {"work-voices": 1, "work-sound": 1, "cartoon-${{ needs.request.outputs.film }}": 30}
+    save = ACTIONS["cartoon-save"]["runs"]["steps"][0]["run"]
+    assert re.findall(r"git add .*", save) == ['git add -A "films/$FILM/cartoon"; fi'] and "--force" not in save
+
+
+def test_the_secret_reaches_the_two_steps_that_ask_the_model() -> None:
+    assert [step["id"] for _, step in steps() if "secrets.OLLAMA_API_KEY" in str(step)] == ["lines", "acting"]
+
+
+def test_a_failure_says_why() -> None:
+    assert set(JOBS["problem"]["needs"]) == set(JOBS) - {"problem"} and JOBS["problem"]["if"] == "failure()"
+
+
+@pytest.mark.parametrize("name", ["request", "cast", "lines", "acting", "pull", "voices", "sound", "film"])
+def test_each_job_hands_its_reason_on(name: str) -> None:
+    ids = {step.get("id") for step in JOBS[name]["steps"]}
+    named = set(re.findall(r"steps\.(\w+)\.outputs", str(JOBS[name]["outputs"])))
+    assert "problem" in JOBS[name]["outputs"] and named <= ids

@@ -19,3 +19,13 @@ Status: done.
 Deviations: there is no `replies.md`: "the replies" of the design are the four commands the author can use, and the comments themselves stay on the pull request. `--address`, `--video` and `--run` take a value: where the stills are, the video's link and the run. A still is a `.jpg`, as piece 6 writes it.
 
 Checked with `sdlc_stage.py verify --phase 2`: exit code 0.
+
+## Phase 3: Reusable workflow, save action and actionlint allowance
+
+Status: done.
+
+`.github/workflows/vdlc-github-cartoon.yml` runs the ten jobs of the design, `cartoon-save` commits only the cartoon's folder, and `.github/actionlint.yaml` allows the two `job` fields that actionlint 1.7.7 doesn't know.
+
+Deviations: the acting is planned before the stills, which show it; `/line` starts at job 2 and `/acting` at job 3, as the design says, not at job 1; nothing is committed after a film, so a video always belongs to the commit it was made from; the pull request's title and text come from the command `page`; every job has only the permissions it needs, instead of all of them for the whole workflow; a job that fails hands its own reason to **Say what went wrong**. The actionlint file ignores the two messages by their text, because `config-variables`, which the plan names, is for `vars`.
+
+Checked with `sdlc_stage.py verify --phase 3`: exit code 0.

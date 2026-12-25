@@ -9,7 +9,7 @@ Design: [`docs/vdlc-cartoon.md`](../../docs/vdlc-cartoon.md) · Base branch: `ma
 | 3: The added lines | .vdlc-films | `025-vdlc-cartoon-piece-3-the-added` | [178](https://github.com/ly2xxx/.vdlc-films/issues/178) | [183](https://github.com/ly2xxx/.vdlc-films/pull/183) | merged |
 | 4: The acting plan | .vdlc-films | `026-vdlc-cartoon-piece-4-the-acting` | [185](https://github.com/ly2xxx/.vdlc-films/issues/185) | [189](https://github.com/ly2xxx/.vdlc-films/pull/189) | merged |
 | 5: Voices and sound | .vdlc-films | `027-vdlc-cartoon-piece-5-voices-and` | [191](https://github.com/ly2xxx/.vdlc-films/issues/191) | [196](https://github.com/ly2xxx/.vdlc-films/pull/196) | merged |
-| 6: The film | .vdlc-films | | | | planned |
+| 6: The film | .vdlc-films | `028-vdlc-cartoon-piece-6-the-film` | [198](https://github.com/ly2xxx/.vdlc-films/issues/198) | [203](https://github.com/ly2xxx/.vdlc-films/pull/203) | merged |
 | 7: The workflow | .vdlc-films, yang_film_studio | | | | planned |
 | 8: The skill | vdlc-plugin | | | | planned |
 | 9: The README | .vdlc-films | | | | planned |
@@ -23,7 +23,7 @@ added piece 9.
 
 ## Next
 
-Build piece 6.
+Build piece 7.
 
 ## Deviations and follow-ups
 
@@ -48,3 +48,5 @@ Build piece 6.
 - Piece 5: the plan guessed how the shows' code speaks, the package versions and the shape
   of `title`, and said so; the real code decided. `sound` without a recording says to run
   `voices` first.
+- Piece 6: phases 1 and 2 changed places, because the camera decides where a caption can
+  go; the tests ask the stage's objects, so the drawings carry no marks for them.

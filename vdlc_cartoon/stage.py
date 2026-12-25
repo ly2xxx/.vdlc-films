@@ -653,7 +653,7 @@ class Stage:
 
     def _caption(self, line: dict[str, Any], text: str, share: float) -> str:
         words, size = text.split(), 32
-        while len(rows := self._rows(words, size, 1040)) > 2 and size > 20:
+        while len(rows := self._rows(words, size, 1040)) > 2 and size > 12:
             size -= 2
         lit, passed = 0, 0
         for number, word in enumerate(words):

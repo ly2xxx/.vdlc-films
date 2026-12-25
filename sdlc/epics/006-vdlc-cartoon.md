@@ -5,7 +5,7 @@ Design: [`docs/vdlc-cartoon.md`](../../docs/vdlc-cartoon.md) · Base branch: `ma
 | Piece | Repository | Feature | Issue | Pull request | Status |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | 1: Share the shows' voice | .vdlc-shows | none, built directly | none | [61](https://github.com/ly2xxx/.vdlc-shows/pull/61) | merged |
-| 2: Read the book and find the people | .vdlc-films | `024-vdlc-cartoon-piece-2-read-the` | [166](https://github.com/ly2xxx/.vdlc-films/issues/166) | | building |
+| 2: Read the book and find the people | .vdlc-films | `024-vdlc-cartoon-piece-2-read-the` | [166](https://github.com/ly2xxx/.vdlc-films/issues/166), [168](https://github.com/ly2xxx/.vdlc-films/issues/168) | [176](https://github.com/ly2xxx/.vdlc-films/pull/176) | merged |
 | 3: The added lines | .vdlc-films | | | | planned |
 | 4: The acting plan | .vdlc-films | | | | planned |
 | 5: Voices and sound | .vdlc-films | | | | planned |
@@ -23,7 +23,7 @@ added piece 9.
 
 ## Next
 
-Start piece 2.
+Build piece 3.
 
 ## Deviations and follow-ups
 
@@ -33,3 +33,8 @@ Start piece 2.
 - Piece 2: Ollama's first plan guessed what the design left out (the shape of `book.json`,
   props without a mark) and lost the order of the shapes. The design now has the shapes a
   prototype proved on all 44 drawings, and the plan was made again.
+- Piece 2, as built: the tests run on copies of the three real books, not invented ones;
+  an unfinished book is a row of the report on stdout, not a line on stderr; two signs that
+  disagree follow the design's order (label, shirt, card, speaker) without a conflict rule;
+  a speaker without a card gets a name and a voice. Ollama's review could not see the code
+  behind the 44 drawings of the diff, so the code has no second reading but its tests.

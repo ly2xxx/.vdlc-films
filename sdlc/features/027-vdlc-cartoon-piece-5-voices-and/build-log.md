@@ -9,3 +9,13 @@ Status: done.
 Deviations: `title` is the number of seconds of the title card (2.4), as the next pieces need it, not a small object; the word a cue waits for is searched in the whole line with `acting.said`, as piece 4 checks it, so words that cross two sentences are found. The tests of the plan are here under other names.
 
 Checked with `sdlc_stage.py verify --phase 1`: exit code 0.
+
+## Phase 2: Voice choice and recording
+
+Status: done.
+
+`vdlc_cartoon/voices.py` gives everybody a voice of their own and records every line with the shows' voice code; the tests hum instead of speaking.
+
+Deviations: the plan guessed how the shows' code speaks (an open question in it). `speakers(voices)` gives one `speak(text, pace)` for each person, which is what `voice.model` and `voice.narrator` really offer; numpy and soundfile, which the design names, do the sound work instead of the standard library; the root is found from the film's folder. The tests are skipped, not left out, without the packages, because pytest fails a file with no tests.
+
+Checked with `sdlc_stage.py verify --phase 2`: exit code 0.

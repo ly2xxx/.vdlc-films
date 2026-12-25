@@ -96,3 +96,14 @@ def test_what_cannot_be_read_exits_2(studio: Path, capsys: pytest.CaptureFixture
 def test_cli_unwritable_output_exits_1(studio: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (studio / "films/002-field-snail/cartoon").write_text("a file", encoding="utf-8")
     assert main(["cast", "films/002-field-snail"]) == 1 and "| fail | cast.json |" in capsys.readouterr().out
+
+
+def test_three_books_cast_counts_and_field_snail_named(studio: Path) -> None:
+    casts = {}
+    for film in sorted((studio / "films").iterdir()):
+        report, clean = cast_film(film, studio)
+        assert clean
+        casts[film.name] = read_cast(film)
+    people = [panel["people"] for cast in casts.values() for panel in cast["panels"].values()]
+    assert len(people) == 44 and sum(map(len, people)) == 65 and sum(1 for names in people if names) == 36
+    assert not any(name.startswith("extra-") for name in casts["002-field-snail"]["people"])

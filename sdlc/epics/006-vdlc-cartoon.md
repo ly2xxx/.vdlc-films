@@ -4,7 +4,7 @@ Design: [`docs/vdlc-cartoon.md`](../../docs/vdlc-cartoon.md) · Base branch: `ma
 
 | Piece | Repository | Feature | Issue | Pull request | Status |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 1: Share the shows' voice | .vdlc-shows | | | | planned |
+| 1: Share the shows' voice | .vdlc-shows | none, built directly | none | [61](https://github.com/ly2xxx/.vdlc-shows/pull/61) | merged |
 | 2: Read the book and find the people | .vdlc-films | | | | planned |
 | 3: The added lines | .vdlc-films | | | | planned |
 | 4: The acting plan | .vdlc-films | | | | planned |
@@ -23,8 +23,10 @@ added piece 9.
 
 ## Next
 
-Start piece 1.
+Start piece 2.
 
 ## Deviations and follow-ups
 
-None yet.
+- Piece 1 did not go through the SDLC Pipeline: that repository's pipeline can only quote
+  documents of its own default branch, and this design is here. It has no Ollama plan or
+  review; its evidence is its tests, and the hosts' lines compared sample by sample.

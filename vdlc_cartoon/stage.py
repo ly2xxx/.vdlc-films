@@ -4,13 +4,20 @@ import copy
 import math
 import re
 import xml.etree.ElementTree as ET
+from pathlib import Path
 from typing import Any
+from xml.sax.saxutils import escape
+
+import reportlab
+from PIL import ImageFont
 
 from vdlc_cartoon.figures import OUTLINE, figures
 from vdlc_cartoon.timeline import moment
 
 WIDTH, HEIGHT = 1280, 720
-PAPER = "#fbfaf4"
+FONT = Path(reportlab.__file__).parent / "fonts" / "VeraBd.ttf"
+PAPER, INK, LIT = "#fbfaf4", "#0e1210", "#ffd84d"
+HUES = ("#f0a184", "#9dbbe0", "#dfe6a8", "#d9b8ea", "#f6e3b0", "#a9dcd0", "#f2b8c6")
 SIDES = {"left": (-1.0, 0.0), "right": (1.0, 0.0), "up": (0.0, -1.0), "down": (0.0, 1.0), "camera": (0.0, 0.0)}
 MARKS = re.compile(r' (?:data-[a-z]+|xmlns|id)="[^"]*"')
 LINE = 'stroke-linecap="round" stroke-linejoin="round"'
@@ -602,14 +609,99 @@ class Stage:
     """The whole film: `svg(t)` is what is inside the frame, 1280 by 720, at second t."""
 
     def __init__(self, book: dict[str, Any], cast: dict[str, Any], acting: dict[str, Any], plan: dict[str, Any]) -> None:
-        self.plan = plan
+        self.plan, self.title, self.logline = plan, book["title"], book["logline"]
+        self.names = {**{key: entry["name"] for key, entry in cast["people"].items()}, **{key: entry["name"] for key, entry in cast["voices"].items()}}
+        speakers = list(dict.fromkeys(line["who"] for line in plan["lines"] if line["who"] != "narrator"))
+        self.hues = {who: HUES[number % len(HUES)] for number, who in enumerate(speakers)}
         panels, trousers = {panel["id"]: panel for panel in book["panels"]}, {}
         for _ in range(2):   # once to learn everybody's trousers, once with them
             self.pictures = [Picture(panels[entry["id"]], cast["panels"].get(entry["id"], {}), acting.get(entry["id"], {}), entry["start"], entry["end"],
                                      [line for line in plan["lines"] if line["panel"] == entry["id"]], trousers, set(cast["voices"]) - {"narrator"}) for entry in plan["panels"]]
+        self.scenes = [panels[entry["id"]]["scene"] for entry in plan["panels"]]
         self.seconds = plan["seconds"]
+        self.fonts: dict[int, Any] = {}
+
+    def wide(self, text: str, size: int) -> float:
+        font = self.fonts.setdefault(size, ImageFont.truetype(str(FONT), size))
+        return float(font.getlength(text))
+
+    def _rows(self, words: list[str], size: int, room: float) -> list[list[int]]:
+        """The words in as few rows as fit, evenly filled."""
+        space, wide = self.wide(" ", size), [self.wide(word, size) for word in words]
+        total = sum(wide) + space * (len(words) - 1)
+        count = max(1, math.ceil(total / room))
+        while True:
+            rows, at = [[]], 0.0
+            for number, width in enumerate(wide):
+                if rows[-1] and (at + width > room or at + width / 2 > total / count and len(rows) < count):
+                    rows.append([])
+                    at = 0.0
+                rows[-1].append(number)
+                at += width + space
+            if len(rows) <= count:
+                return rows
+            count = len(rows)
+
+    def caption(self, t: float) -> str:
+        for line in self.plan["lines"]:
+            for number, part in enumerate(line["parts"]):
+                start, end = line["start"] + part["start"], line["start"] + part["end"]
+                after = line["start"] + line["parts"][number + 1]["start"] if number + 1 < len(line["parts"]) else end + 0.22
+                if start - 0.05 <= t < min(end + 0.22, after - 0.05 if number + 1 < len(line["parts"]) else after):
+                    return self._caption(line, part["text"], (t - start) / max(0.01, end - start))
+        return ""
+
+    def _caption(self, line: dict[str, Any], text: str, share: float) -> str:
+        words, size = text.split(), 32
+        while len(rows := self._rows(words, size, 1040)) > 2 and size > 20:
+            size -= 2
+        lit, passed = 0, 0
+        for number, word in enumerate(words):
+            if share >= passed / len(text):
+                lit = number
+            passed += len(word) + 1
+        space = self.wide(" ", size)
+        widths = [sum(self.wide(words[n], size) + space for n in row) - space for row in rows]
+        high, wide = len(rows) * (size + 10) + 22, max(widths) + 48
+        left, top = WIDTH / 2 - wide / 2, HEIGHT - 18 - high
+        out = [f'<rect x="{left:.1f}" y="{top:.1f}" width="{wide:.1f}" height="{high}" rx="12" fill="{INK}" opacity=".8"/>']
+        if line["who"] != "narrator":
+            name = " and ".join(self.names.get(who, who.replace("-", " ").capitalize()) for who in line["who"].split("+"))
+            out.append(f'<rect x="{left:.1f}" y="{top - 34:.1f}" width="{self.wide(name, 22) + 28:.1f}" height="32" rx="8" fill="{self.hues[line["who"]]}"/>'
+                       f'<text x="{left + 14:.1f}" y="{top - 10:.1f}" font-size="22" fill="{INK}">{escape(name)}</text>')
+        for number, row in enumerate(rows):
+            x, y = WIDTH / 2 - widths[number] / 2, top + 11 + size + number * (size + 10)
+            for n in row:
+                out.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{LIT if n == lit else PAPER}">{escape(words[n])}</text>')
+                x += self.wide(words[n], size) + space
+        return "".join(out)
+
+    def _card(self, big: str, small: str) -> str:
+        size = 64
+        while len(rows := self._rows(big.split(), size, 1080)) > 2 and size > 30:
+            size -= 4
+        lines = [(" ".join(big.split()[n] for n in row), size, PAPER) for row in rows]
+        words = small.split()
+        lines += [(" ".join(words[n] for n in row), 26, LIT) for row in (self._rows(words, 26, 980) if words else [])[:3]]
+        y, out = HEIGHT / 2 - sum(size * 1.35 for _, size, _ in lines) / 2, ""
+        for text, size, colour in lines:
+            y += size * 1.35
+            out += f'<text x="{WIDTH / 2}" y="{y:.1f}" text-anchor="middle" font-size="{size}" fill="{colour}">{escape(text)}</text>'
+        return f'<rect width="{WIDTH}" height="{HEIGHT}" fill="{INK}" opacity=".72"/>{out}'
 
     def svg(self, t: float) -> str:
         here = next((number for number in range(len(self.pictures) - 1, -1, -1) if t >= self.pictures[number].start), 0)
         picture = self.pictures[here]
-        return picture.svg(max(t, picture.start) if t < self.plan["title"] else min(t, picture.end))
+        out = picture.svg(max(t, picture.start) if t < self.plan["title"] else min(t, picture.end))
+        dark = 0.0
+        if t < self.plan["title"]:
+            out += self._card(self.title, self.logline)
+            dark = 1 - ease(t / 0.4)
+        elif t >= self.plan["end"]:
+            out += self._card("The End", self.title)
+            dark = ease((t - self.seconds + 0.7) / 0.6)
+        else:
+            if here and self.scenes[here] != self.scenes[here - 1]:   # a new scene opens from the dark
+                dark = 1 - ease((t - picture.start) / 0.35)
+            out += self.caption(t)
+        return out + (f'<rect width="{WIDTH}" height="{HEIGHT}" fill="{INK}" opacity="{dark:.3f}"/>' if dark > 0.004 else "")

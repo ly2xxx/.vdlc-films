@@ -1,4 +1,4 @@
-"""The film at any moment: valid drawings, the camera on the page, the right mouth."""
+"""The film at any moment: valid drawings, the camera on the page, the right mouth, captions that fit."""
 
 import copy
 import re
@@ -71,6 +71,19 @@ def test_nobody_loses_their_head_and_captions_leave_them_free(name: str) -> None
                     assert y - tall / 2 <= actor.head[1] - 20 * actor.size and actor.head[1] < y + 0.3 * tall
 
 
+@pytest.mark.parametrize("name", FILMS)
+def test_captions_fit_in_two_rows(name: str) -> None:
+    film = stage(name)
+    for line in film.plan["lines"]:
+        for part in line["parts"]:
+            root = parse(film.caption(line["start"] + part["start"] + 0.1))
+            texts = [text for text in root.iter("text") if text.get("font-size") != "22"]
+            assert " ".join(text.text for text in texts) == part["text"] and len({text.get("y") for text in texts}) <= 2
+            assert sum(text.get("fill") == "#ffd84d" for text in texts) == 1
+            box = next(root.iter("rect"))
+            assert float(box.get("x")) >= 30 and float(box.get("width")) <= WIDTH - 60
+
+
 def test_only_the_speaker_talks() -> None:
     film = stage("002-field-snail", extra=[{"id": "4-p3-9", "panel": "4-p3", "who": "brother", "text": "Never ever again!"}])
     shot = picture(film, "4-p3")
@@ -78,6 +91,7 @@ def test_only_the_speaker_talks() -> None:
     t = line["start"] + 0.4
     assert "#6b1f24" in shot.actors["brother"].svg(t, shot) and "#6b1f24" not in shot.actors["sister"].svg(t, shot)
     assert "#6b1f24" not in shot.actors["brother"].svg(film.plan["lines"][0]["start"], shot)
+    assert ">Brother<" in film.svg(t) and "Never" in film.svg(t)
 
 
 def test_a_creature_without_a_label_finds_its_voice() -> None:
@@ -152,6 +166,15 @@ def test_a_labelled_drawing_can_be_directed_by_name() -> None:
     panel["drawing"] = panel["drawing"].replace("<g transform", '<g id="prop:field-snail" transform', 1)
     film = stage("002-field-snail", {"4-p2": cues("4-p2-1", ("field-snail", "hop", "right"))}, book=book)
     assert isinstance(picture(film, "4-p2").actors["field-snail"], Prop)
+
+
+def test_cards_and_words_are_escaped() -> None:
+    book = copy.deepcopy(read_book(STUDIO / "films/002-field-snail"))
+    book["title"], book["logline"] = "Salt & <Pepper>", "a < b"
+    book["panels"][0]["narration"] = "Salt & <i>pepper</i>."
+    film = stage("002-field-snail", book=book)
+    assert "Salt & <Pepper>" in "".join(parse(film.svg(1.0)).itertext()) and "<Pepper>" in "".join(parse(film.svg(film.seconds - 1)).itertext())
+    assert "<i>pepper</i>." in "".join(parse(film.svg(film.plan["lines"][0]["start"] + 0.5)).itertext())
 
 
 def test_transforms() -> None:

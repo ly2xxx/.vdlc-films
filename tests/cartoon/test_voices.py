@@ -1,4 +1,4 @@
-"""Everybody's voice, with a voice model that only hums. Needs requirements-cartoon.txt and the shows' engine."""
+"""Everybody's voice and the mixed sound, with a voice model that only hums. Needs requirements-cartoon.txt and the shows' engine."""
 
 import json
 import shutil
@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from vdlc_cartoon.acting import SOUNDS, acting_film
 from vdlc_cartoon.book import CartoonInputError
 from vdlc_cartoon.cast import cast_film, read_cast
 from vdlc_cartoon.lines import lines_film, read_script
@@ -18,7 +19,7 @@ if READY:
     import numpy as np
     import soundfile as sf
 
-    from vdlc_cartoon import voices
+    from vdlc_cartoon import sound, timeline, voices
 
 STUDIO = Path(__file__).parent / "studio"
 
@@ -40,6 +41,7 @@ def film(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     film = Path("films/002-field-snail")
     cast_film(film)
     lines_film(film, post_json=no_model)
+    acting_film(film, post_json=no_model)
     return film
 
 
@@ -88,3 +90,32 @@ def test_a_small_voice_is_shorter_and_two_speak_together(tmp_path: Path) -> None
     takes = voices.record(script, chosen, dict.fromkeys(chosen, hum), tmp_path)["lines"]
     long = {number: takes[f"4-p1-{number}"]["seconds"] for number in range(1, 6)}
     assert long[2] < long[1] < long[3] and long[4] == long[1] == long[5]
+
+
+def test_the_mix_is_whole_and_never_clips(film: Path) -> None:
+    record(film)
+    report, clean = sound.sound_film(film, "out")
+    plan = json.loads(Path("out/timeline.json").read_text(encoding="utf-8"))
+    mixed, rate = sf.read("out/sound.wav", dtype="float32")
+    assert clean and rate == 24000 and len(mixed) == plan["frames"] * 1000 and 0.3 < np.abs(mixed).max() <= 1.0
+    assert plan["sounds"] and {entry["sound"] for entry in plan["sounds"]} <= set(sound.SOUNDS)
+    for entry in plan["lines"]:
+        assert max(entry["mouth"]) > 0.5 and entry["first"] == int(entry["start"] * 24)
+        assert abs(len(entry["mouth"]) - (entry["end"] - entry["start"]) * 24) <= 2
+
+
+@pytest.mark.parametrize("name", SOUNDS)
+def test_every_sound_is_short_quiet_and_ends(name: str) -> None:
+    made = sound.SOUNDS[name]()
+    assert made.dtype == np.float32 and 0.3 < len(made) / 24000 < 4 and 0.05 < np.abs(made).max() <= 0.5
+    assert np.abs(made[-240:]).max() < 0.12 and np.array_equal(made, sound.SOUNDS[name]())
+
+
+def test_the_plan_knows_every_sound_and_the_shows_frame_rate() -> None:
+    from vdlc_shows import timing
+    assert set(SOUNDS) == set(sound.SOUNDS) and timeline.FPS == timing.FPS
+
+
+def test_sound_without_voices_says_what_to_run(film: Path) -> None:
+    with pytest.raises(CartoonInputError, match="run the voices step first"):
+        sound.sound_film(film, "nowhere")

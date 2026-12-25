@@ -19,3 +19,13 @@ Status: done.
 Deviations: the plan guessed how the shows' code speaks (an open question in it). `speakers(voices)` gives one `speak(text, pace)` for each person, which is what `voice.model` and `voice.narrator` really offer; numpy and soundfile, which the design names, do the sound work instead of the standard library; the root is found from the film's folder. The tests are skipped, not left out, without the packages, because pytest fails a file with no tests.
 
 Checked with `sdlc_stage.py verify --phase 2`: exit code 0.
+
+## Phase 3: Deterministic sound and mix
+
+Status: done.
+
+`vdlc_cartoon/sound.py` makes piece 4's nine sounds and quiet music from noise and tones, and mixes them with the voices through the shows' `film.loud`; every line gets its first frame and its mouth.
+
+Deviations: the sounds take no arguments and are numpy arrays; `SOUNDS` gives a function for each name; the loudness always comes from the shows' engine, with no second way of doing it; without a recording the command says to run the voices step first instead of writing a film without speech.
+
+Checked with `sdlc_stage.py verify --phase 3`: exit code 0.

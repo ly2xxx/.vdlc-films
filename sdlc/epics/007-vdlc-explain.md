@@ -10,7 +10,7 @@ Design: [`docs/vdlc-explain.md`](../../docs/vdlc-explain.md) · Base branch: `ma
 | 4: The lines | .vdlc-films | `034-vdlc-explain-piece-4-the-lines` | [249](https://github.com/ly2xxx/.vdlc-films/issues/249) | [253](https://github.com/ly2xxx/.vdlc-films/pull/253) | merged |
 | 5: The drawings | .vdlc-films | `035-vdlc-explain-piece-5-the-drawings` | [255](https://github.com/ly2xxx/.vdlc-films/issues/255) | [260](https://github.com/ly2xxx/.vdlc-films/pull/260) | merged |
 | 6: The films | .vdlc-films | `036-vdlc-explain-piece-6-the-films` | [262](https://github.com/ly2xxx/.vdlc-films/issues/262) | [267](https://github.com/ly2xxx/.vdlc-films/pull/267) | merged |
-| 7: The workflow | .vdlc-films | | | | planned |
+| 7: The workflow | .vdlc-films | `037-vdlc-explain-piece-7-the-workflow` | [269](https://github.com/ly2xxx/.vdlc-films/issues/269) | [273](https://github.com/ly2xxx/.vdlc-films/pull/273) | merged |
 | 8: The skill and the setup | vdlc-plugin, .vdlc-films | | | | planned |
 
 Status is one of: `planned`, `building` (the run has started), `in review` (the
@@ -22,7 +22,7 @@ The first real guide is the film studio's, for Yang to examine the next day.
 
 ## Next
 
-Piece 7.
+Piece 8.
 
 ## Deviations and follow-ups
 

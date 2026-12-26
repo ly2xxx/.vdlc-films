@@ -115,6 +115,8 @@ Read on Dec 25, 2026 (`main` at 6c8a9e8).
   `big(traveller, stops)` are in `tests/explain/test_timeline.py`.
 - **Piece 6** (`vdlc_explain/sound.py`, `film.py`, feature 036): the names of its section. In `--out`: `voices.json` and `voice/`,
   `<film>.wav`, `<film>.timeline.json`, `<repository>-for-everyone.mp4` and `…-for-developers.mp4`. Commands `voices`, `sound`, `film`, each with `--out`.
+- **Piece 7** (`vdlc_explain/request.py`, `.github/workflows/vdlc-github-explain.yml`, `templates/vdlc-explain.yml`, feature 037):
+  the names of its section. The template's label is `vdlc-explain`, its inputs are `focus`, `for` and `private-ok`.
 
 ## Piece 1: Read the code
 

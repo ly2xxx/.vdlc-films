@@ -28,7 +28,10 @@ def build_parser() -> argparse.ArgumentParser:
     words.add_argument("--note", default="", help="What to change in the words that are there.")
     words.add_argument("--reply", default="", help='One or more rows such as "/line 3 new words" or "/line 3 drop".')
     words.add_argument("--for", dest="films", choices=("everyone", "developer", "both"), default="", help="Which film; without it those that are there, or both.")
-    for name, says in (("stills", "A picture of each scene. Needs Chrome, no voices."),):
+    for name, says in (("stills", "A picture of each scene. Needs Chrome, no voices."),
+                       ("voices", "Records the lines. Needs the voice model."),
+                       ("sound", "Mixes voices, sounds and music."),
+                       ("film", "Draws the films and joins them with their sound.")):
         commands.add_parser(name, help=says).add_argument("--out", default="explain-work", help="The folder for what is never committed; explain-work without it.")
     return parser
 
@@ -45,6 +48,12 @@ def run(args: argparse.Namespace) -> tuple[Report, bool]:
     if args.command == "stills":
         from vdlc_explain.stage import stills_repo
         return stills_repo(args.root, args.out)
+    if args.command in ("voices", "sound"):
+        from vdlc_explain import sound   # only here: it needs the packages for sound
+        return (sound.voices_repo if args.command == "voices" else sound.sound_repo)(args.root, args.out)
+    if args.command == "film":
+        from vdlc_explain.film import film_repo
+        return film_repo(args.root, args.out)
     return scan(args.root, args.focus, args.read, args.out)
 
 

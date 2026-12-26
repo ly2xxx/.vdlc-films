@@ -1,10 +1,16 @@
-"""The guide as a page, docs/explain/README.md: from the map alone, no model."""
+"""The guide as a page, docs/explain/README.md, and the text of its pull request: from the map alone, no model."""
 
+import json
 import re
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
 from vdlc_explain.map import Map, claims
+from vdlc_explain.scan import GUIDE, ExplainInputError
+
+PAGE = f"{GUIDE}/README.md"
+FILMS = {"everyone": "The film for everyone", "developer": "The film for a new developer"}
 
 
 # ---- the map's words, safe in Markdown and Mermaid ----
@@ -114,4 +120,44 @@ def page(made: Map) -> str:
     at = made["commit"][:7]
     out += [f"Made from commit {f'[{code(at)}](https://github.com/{quote(made["repo"])}/commit/{quote(made["commit"])})' if '/' in made['repo'] and at else code(at or 'unknown')}. "
             "Every statement has a quote from the code behind it, in `map.json`."]
+    return "\n".join(out) + "\n"
+
+
+# ---- the pull request ----
+
+def film_lines(root: str | Path) -> dict[str, list[dict[str, Any]]]:
+    """The lines of both films, for those that are written."""
+    found = {}
+    for film in FILMS:
+        path = Path(root) / GUIDE / f"{film}.json"
+        if path.is_file():
+            try:
+                found[film] = [{"id": line["id"], "who": line["who"], "text": line["text"], "joke": line["joke"]} for line in json.loads(path.read_text(encoding="utf-8"))["lines"]]
+            except (ValueError, KeyError, TypeError) as exc:
+                raise ExplainInputError(f"{GUIDE}/{film}.json has no lines that can be read: {exc}") from None
+    return found
+
+
+def pull_text(made: Map, films: dict[str, list[dict[str, Any]]], stills: str = "") -> str:
+    rows = list(claims(made))
+    unsure = [row for row in rows if row[1]["support"] != "yes"]
+    sure = [row for row in rows if row[1]["support"] == "yes"]
+    line = lambda row: f"- {plain(row[2])} ({proofs(made, row[1])})"
+    out = [f"A guide on how {plain(made['repo'].rpartition('/')[2])} works, for people who don't code and for a developer on the first day. Nothing is recorded yet: please check it first.", "",
+           f"- **The page**: `{PAGE}`, with a diagram and links into the code", "- **The words of the films**, below", *([f"- **The drawings**: {stills}"] if stills else []), "", "## 1. Is this true?", ""]
+    if unsure:
+        out += ["**Please look at these first.** The quoted code does not fully show them:", "", *map(line, unsure), ""]
+    out += [f"<details><summary>{len(sure)} statements that their quote shows</summary>", "", *map(line, sure), "", "</details>", ""]
+    if made["left_out"]:
+        out += ["<details><summary>Left out, because the code did not show it</summary>", ""] + [f"- {plain(one)}" for one in made["left_out"]] + ["", "</details>", ""]
+    if films:
+        out += ["## 2. The words", ""]
+        for film, lines in films.items():
+            out += [f"**{FILMS[film]}** ({sum(len(one['text'].split()) for one in lines)} words)", ""]
+            out += [f"- **{one['id']}** {'Narrator' if one['who'] == 'narrator' else plain((made['traveller'] or {}).get('name', 'traveller')).capitalize()}: {plain(one['text'])}{' _(joke)_' if one['joke'] else ''}" for one in lines] + [""]
+    out += [f"## {3 if films else 2}. Reply here", "", "| Reply | What happens |", "| :-- | :-- |", "| `/map` and what to change | the map, the page and the words are made again |"]
+    if films:
+        out += ["| `/line 3 new words` or `/line 3 drop` | one line changes; several in one reply, a row each |", "| `/lines` and what to change | all words are written again |",
+                "| `/film` | the films are recorded, about 15 minutes; the links appear here |"]
+    out += ["", "Merge it to keep the page. The films are downloads and are never committed or posted."]
     return "\n".join(out) + "\n"

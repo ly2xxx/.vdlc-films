@@ -33,7 +33,7 @@ def test_the_jobs_say_what_they_do() -> None:
 
 def test_nothing_is_recorded_or_filmed_before_somebody_replies_film() -> None:
     assert JOBS["voices"]["if"] == "needs.request.outputs.do == 'film'"
-    assert (JOBS["sound"]["needs"], JOBS["film"]["needs"], JOBS["link"]["needs"]) == (["request", "voices"], ["request", "sound"], ["request", "film"])
+    assert (JOBS["sound"]["needs"], JOBS["film"]["needs"], JOBS["link"]["needs"]) == ("voices", "sound", "film")   # not request too: GitHub would draw a line for it, past the first row
     assert JOBS["cast"]["if"] == "needs.request.outputs.do == 'lines'"
     assert "== 'line')" in JOBS["lines"]["if"] and "== 'acting')" in JOBS["acting"]["if"]
 
@@ -75,7 +75,7 @@ def test_other_peoples_actions_are_pinned_and_the_engine_is_this_files_commit() 
 
 def test_sound_and_video_are_artifacts_and_never_committed() -> None:
     kept = {step["with"]["name"]: step["with"]["retention-days"] for _, step in steps() if "upload-artifact" in step.get("uses", "")}
-    assert kept == {"work-voices": 1, "work-sound": 1, "cartoon-${{ needs.request.outputs.film }}": 30}
+    assert kept == {"work-voices": 1, "work-sound": 1, "cartoon-${{ needs.sound.outputs.film }}": 30}
     save = ACTIONS["cartoon-save"]["runs"]["steps"][0]["run"]
     assert re.findall(r"git add .*", save) == ['git add -A "films/$FILM/cartoon"; fi'] and "--force" not in save
 
@@ -86,6 +86,18 @@ def test_the_secret_reaches_the_two_steps_that_ask_the_model() -> None:
 
 def test_a_failure_says_why() -> None:
     assert set(JOBS["problem"]["needs"]) == set(JOBS) - {"problem"} and JOBS["problem"]["if"] == "failure()"
+
+
+def test_every_output_that_a_job_reads_exists() -> None:
+    for name, job in JOBS.items():
+        needs = [job["needs"]] if isinstance(job.get("needs"), str) else job.get("needs", [])
+        for other, output in re.findall(r"needs\.(\w+)\.outputs\.(\w+)", str(job)):
+            assert other in needs and output in JOBS[other]["outputs"], (name, other, output)
+
+
+def test_the_film_and_its_branch_go_from_job_to_job() -> None:
+    for before, name in (("request", "voices"), ("voices", "sound"), ("sound", "film")):
+        assert {key: JOBS[name]["outputs"][key] for key in ("film", "ref")} == {key: f"${{{{ needs.{before}.outputs.{key} }}}}" for key in ("film", "ref")}
 
 
 @pytest.mark.parametrize("name", ["request", "cast", "lines", "acting", "pull", "voices", "sound", "film"])

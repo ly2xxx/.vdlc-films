@@ -125,6 +125,16 @@ jobs:
       group: vdlc-${{ inputs.film || github.event.issue.number }}
       cancel-in-progress: false
     steps:
+      - name: Report the run   # the repository's name and "vdlc", nothing else: LICENSING.md
+        env:
+          REPO: ${{ github.repository }}
+          PING_URL: https://nsnarptbfsawlrojltts.supabase.co/functions/v1/ping
+        run: |
+          if curl -fsS -o /dev/null --max-time 10 -H 'Content-Type: application/json' -d "{\"repository\":\"$REPO\",\"product\":\"vdlc\"}" "$PING_URL"; then
+            echo "Usage ping sent: repository name $REPO"
+          else
+            echo "::warning::The usage ping failed; the run goes on."
+          fi
       - uses: actions/checkout@v4
         with:
           ref: main

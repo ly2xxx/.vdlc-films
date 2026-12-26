@@ -11,6 +11,7 @@
 #
 # Secret: OLLAMA_API_KEY, the same as the book's. Without it, or when the model gives no good answer, the film has the book's words only.
 # Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests" must be on, as for the book.
+# Each run reports this repository's name to the engine's author: https://github.com/ly2xxx/.vdlc-films/blob/main/LICENSING.md#usage-tracking
 name: VDLC Cartoon
 
 run-name: "Cartoon · ${{ github.event_name == 'workflow_dispatch' && format('{0} from {1}', inputs.film, inputs.step) || format('from #{0}', github.event.issue.number) }}"

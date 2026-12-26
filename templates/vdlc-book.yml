@@ -2,6 +2,7 @@
 # .github/workflows/vdlc-book.yml in a content repository (one with cards/ and films/).
 # The engine (ly2xxx/.vdlc-films) does the work; every secret, variable, label and
 # the vdlc-review environment live on the content repository.
+# Each run reports this repository's name to the engine's author: https://github.com/ly2xxx/.vdlc-films/blob/main/LICENSING.md#usage-tracking
 name: VDLC Picture Book
 
 on:

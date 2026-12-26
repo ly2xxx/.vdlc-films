@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 WORKFLOW = (ROOT / ".github/workflows/vdlc-github-book.yml").read_text(encoding="utf-8")
 
-HEADINGS = ["The skills", "How they connect", "From a page to a film", "What it does", "Engine and content repositories", "One-time setup", "Run it", "Sketch draft",
+HEADINGS = ["The skills", "How they connect", "From a page to a film", "From a repository to a guide", "What it does", "Engine and content repositories", "One-time setup", "Run it", "Sketch draft",
             "Quality control", "Outputs", "Cartoon", "Exit codes and costs", "Obsidian vault"]
 
 
@@ -213,7 +213,7 @@ def test_quality_control_answering_questions_mentions_skip():
     assert "`Status: skipped`" in paragraph
 
 
-SKILLS = ("vdlc-github-setup", "vdlc-github-book", "vdlc-github-cartoon", "vdlc-github-show")
+SKILLS = ("vdlc-github-setup", "vdlc-github-book", "vdlc-github-cartoon", "vdlc-github-show", "vdlc-github-explain")
 
 
 def test_skills_section_names_every_skill() -> None:
@@ -222,7 +222,7 @@ def test_skills_section_names_every_skill() -> None:
     assert "/plugin install vdlc-github@vdlc" in section
 
 
-def test_skills_table_lists_exactly_four_skills() -> None:
+def test_skills_table_lists_exactly_these_skills() -> None:
     rows = [line for line in _section("The skills").splitlines() if line.startswith("|") and "vdlc-github-" in line]
     assert [re.findall(r"vdlc-github-[a-z]+", row) for row in rows] == [[skill] for skill in SKILLS]
 
@@ -246,18 +246,24 @@ def test_how_they_connect_has_one_mermaid_diagram_naming_everything() -> None:
     for name in (*SKILLS, "vdlc-github-book.yml", "vdlc-github-cartoon.yml", "vdlc", "studio", "-->"):
         assert name in diagram, name
     rows = dict(re.findall(r"subgraph row(\w+)\[.*?\]\n(.*?)\n    end", diagram, re.S))
-    assert set(rows) == {"book", "cartoon", "show"}
+    assert set(rows) == {"book", "cartoon", "show", "explain"}
     for name, row in rows.items():   # skill, workflow in the studio, engine, pull request
-        assert f"<b>vdlc-github-{name}</b>" in row and "in your studio" in row and "pull request" in row and row.count("-->") == 3, name
+        assert f"<b>vdlc-github-{name}</b>" in row and ("in your repository" if name == "explain" else "in your studio") in row and "pull request" in row and row.count("-->") == 3, name
     assert "rowbook ==>" in diagram
-    for name in ("book", "cartoon"):
+    for name in ("book", "cartoon", "explain"):
         assert f"vdlc-{name}.yml" in rows[name] and (ROOT / f"templates/vdlc-{name}.yml").exists()
 
 
 def test_from_page_to_film_names_every_skill() -> None:
     section = _section("From a page to a film")
-    for skill in SKILLS:
+    for skill in SKILLS[:4]:
         assert f"`{skill}`" in section, skill
+
+
+def test_from_a_repository_to_a_guide() -> None:
+    section = _section("From a repository to a guide")
+    for word in ("`vdlc-github-setup`", "`vdlc-github-explain`", "vdlc-explain.yml", "Ollama Cloud", "/map", "/line 3 drop", "/lines", "/film", "docs/explain/README.md"):
+        assert word in section, word
 
 
 def test_cartoon_section_links_the_cartoon_doc() -> None:

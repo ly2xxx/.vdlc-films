@@ -1,7 +1,8 @@
-# .vdlc-films: picture books and cartoons from a storyboard
+# .vdlc-films: picture books and cartoons from a storyboard, and a guide to any code base
 
 A page of a notebook becomes a picture book, and the book becomes a cartoon with voices. This
-repository is the **engine**: the code that GitHub Actions runs. You use it through the
+repository is the **engine**: the code that GitHub Actions runs. The same drawings and voices also explain code: any
+repository can get a page and two short films on how it works. You use it through the
 **`vdlc-github` plugin**, whose skills let you ask Claude for a book, a cartoon or a daily show in
 plain words. The films themselves live in your **studio**, a repository such as
 [`ly2xxx/yang_film_studio`](https://github.com/ly2xxx/yang_film_studio).
@@ -16,11 +17,12 @@ New here? Read the next three sections. The rest is the engine's reference.
 | A picture book from your storyboard | `vdlc-github-book` | A PDF, with a script and a drawing for every panel |
 | A cartoon of that book | `vdlc-github-cartoon` | A film of about two minutes, with voices, sounds and captions |
 | A comedy show about today's news | `vdlc-github-show` | A stand-up episode of two to three minutes, every day |
+| Somebody to understand your code | `vdlc-github-explain` | A page and two short films on how a repository works |
 
-**`vdlc-github-setup`** makes a studio ready for books, cartoons, shows or all of them.
+**`vdlc-github-setup`** makes a studio ready for books, cartoons, shows or all of them, or any repository ready to be explained.
 
 - **When to use:** first, and again whenever something seems to be missing. It adds only what is not there yet.
-- **What to say:** "set up vdlc", "set up cartoons", "add a daily show".
+- **What to say:** "set up vdlc", "set up cartoons", "add a daily show", "set this repository up to be explained".
 - **What it gives back:** the workflows, the labels, and a list of what is ready and what is not.
 - **What only a person decides:** the secrets, the reviewers and the Actions settings. Claude never sees a key; it
   gives you the link where you enter it.
@@ -51,6 +53,17 @@ New here? Read the next three sections. The rest is the engine's reference.
 - **What to say:** "make today's episode", "pick story 2".
 - **What it gives back:** a pull request with the script and a script book, and the video.
 - **What only a person decides:** which story, the merge, and what is made public.
+
+**`vdlc-github-explain`** explains a code base, for people who don't code and for a developer on the first day.
+
+- **When to use:** in any repository, a studio or not, when somebody asks "how does this work?". It needs no book, no
+  cartoon and no show.
+- **What to say:** "explain this repository", "change line 3 of the guide", "is the guide still up to date".
+- **What it gives back:** a pull request with a page, a diagram and links into the code, then two films of one to two
+  minutes. Every statement has a quote from the code behind it. Before filming, Claude reads the code itself and
+  corrects the map. Without Claude the guide is still made, only plainer.
+- **What only a person decides:** whether the map and the lines are true, when to film (`/film`), the merge, and for a
+  private repository whether parts of its code may go to Ollama Cloud.
 
 Install the plugin in Claude Code:
 
@@ -86,9 +99,17 @@ flowchart TB
         eshow --> rshow(["the episode<br/>pull request ✋"])
     end
 
+    subgraph rowexplain["Code guide, for any repository"]
+        direction LR
+        explain["<b>vdlc-github-explain</b><br/>skill"] --> wexplain["vdlc-explain.yml<br/>in your repository"]
+        wexplain --> eexplain["vdlc-github-explain.yml<br/>engine, .vdlc-films"]
+        eexplain --> rexplain(["the guide<br/>pull request ✋"])
+    end
+
     setup -.-> rowbook
     rowbook ==>|"the finished book: script and drawings"| rowcartoon
     rowcartoon ---|"voices and film code, lent by the shows' engine"| rowshow
+    setup -.-> rowexplain
 ```
 
 - **A skill is written instructions for Claude.** It starts a workflow, follows it, does the part that needs eyes,
@@ -96,6 +117,7 @@ flowchart TB
 - **A workflow in the studio is short.** It says who may start it and passes the secrets on; the engine does the work.
 - **What passes from one to the next is files** (the thick arrow): the book's `script.json` and drawings feed the cartoon. The
   shows' engine lends the cartoon its voices and its film code. Nothing passes between a book and a show.
+  A code guide takes nothing from the others: it is made from the code of the repository it stands in.
 - **Every result is a pull request in the studio**, and only you merge it. Videos are downloads for 30 days, never
   committed.
 
@@ -115,8 +137,22 @@ somebody else, draws them, and a cartoon needs one for every panel.
 
 A daily show is not on this road: it starts from the news, not from a page, and `vdlc-github-show` looks after it.
 
+## From a repository to a guide
+
+This road needs no studio. In the repository you want explained:
+
+1. **Set up once** (`vdlc-github-setup`): "set this repository up to be explained". Claude says what is sent to Ollama Cloud,
+   adds `vdlc-explain.yml` and the label; you add `OLLAMA_API_KEY`.
+2. **Start the guide** (`vdlc-github-explain`): "explain this repository". A pull request arrives with the page
+   `docs/explain/README.md`, the numbered lines of both films and stills. Say what is wrong, or reply there yourself:
+   `/map the store only keeps orders`, `/line 3 It keeps the orders.`, `/line 3 drop`, `/lines fewer jokes`.
+3. **Film it**: "film it", or reply `/film`. Watch both films, then merge to keep the page.
+
+Later, "is the guide still up to date?" compares every quote with today's code. How it is built:
+[`docs/vdlc-explain.md`](docs/vdlc-explain.md).
+
 The rest of this page is the engine's reference, first the picture book, then the cartoon. The `vdlc` package makes
-books, the `vdlc_cartoon` package films them. (This repository was once `ly2xxx/vdlc-films`; GitHub redirects the old
+books, the `vdlc_cartoon` package films them, and `vdlc_explain` explains code; `python -m vdlc_explain --help` lists its commands. (This repository was once `ly2xxx/vdlc-films`; GitHub redirects the old
 name.)
 
 ## What it does

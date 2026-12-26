@@ -76,6 +76,11 @@ def test_words_are_counted_and_cut(repository) -> None:
     assert not problems and len(made["purpose"]["text"].split()) == 25 and made["purpose"]["text"].endswith("…") and made["parts"][0]["label"] == "Page for all"
 
 
+def test_angle_brackets_leave_the_words_whole(repository) -> None:
+    made, _ = check_map(answer(purpose={**MAP["purpose"], "text": "It keeps films/<name>/book for\nyou."}), repository())
+    assert made["purpose"]["text"] == "It keeps films/name/book for you."
+
+
 @pytest.mark.parametrize("text", ["Read https://evil.example now", "See www.evil.example for more", "The key is [hidden] of course"])
 def test_no_link_and_no_secret_in_the_words(repository, text: str) -> None:
     made, problems = check_map(answer(purpose={**MAP["purpose"], "text": text}), repository(), clip=True)

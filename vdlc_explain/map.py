@@ -69,7 +69,7 @@ def claims(made: Map) -> Iterator[tuple[str, dict[str, Any], str]]:
 # ---- the checks ----
 
 def _clean(value: Any, words: int, problems: list[str], where: str, clip: bool) -> str:
-    text = " ".join(re.sub(r"[\x00-\x1f<>]", " ", str(value if value is not None else "")).split())
+    text = " ".join(re.sub(r"[\x00-\x1f]", " ", str(value if value is not None else "")).replace("<", "").replace(">", "").split())
     if re.search(r"://|\bwww\.|" + re.escape(HIDDEN), text):
         problems.append(f"{where} has a link or a hidden value in it")
         return ""

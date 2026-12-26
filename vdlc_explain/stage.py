@@ -9,10 +9,12 @@ from xml.sax.saxutils import escape
 import reportlab
 from PIL import ImageFont
 
+from vdlc.report import Report
 from vdlc_cartoon.timeline import FPS
-from vdlc_explain.map import Map
+from vdlc_explain.lines import read_lines, to_make
+from vdlc_explain.map import Map, read_map
 from vdlc_explain.scan import GUIDE
-from vdlc_explain.timeline import timeline
+from vdlc_explain.timeline import silent, timeline
 
 WIDTH, HEIGHT = 1280, 720
 FONT = Path(reportlab.__file__).parent / "fonts" / "VeraBd.ttf"   # the one that the frames are drawn with
@@ -411,7 +413,7 @@ class Stage:
         return out + f'<g opacity="{go(t, a + 0.3, a + 0.6):.2f}">{words}</g>'
 
 
-# ---- the moments that show it ----
+# ---- the stills ----
 
 def moments(plan: dict[str, Any]) -> list[tuple[float, str]]:
     """A second of each scene in which most of it can be seen."""
@@ -426,3 +428,20 @@ def moments(plan: dict[str, Any]) -> list[tuple[float, str]]:
         else:
             found.append((scene["open"] - 0.35 if kind != "end" else scene["open"] + 0.5, scene["scene"]))
     return [(round(min(at, plan["seconds"] - 0.05), 3), name.replace(":", "")) for at, name in found]
+
+
+def stills_repo(root: str | Path = ".", out: str | Path = "explain-work") -> tuple[Report, bool]:
+    """The scenes of both films as pictures, before anything is recorded. Needs Chrome, no voices."""
+    from vdlc_cartoon.frames import shoot
+    made, report = read_map(root), Report("VDLC explain: the drawings")
+    folder = Path(out) / "stills"
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.glob("*.jpg"):
+        old.unlink()
+    for film in to_make(root):
+        lines = read_lines(root, film)
+        plan = timeline(made, film, lines, silent(lines))
+        shots = [(at, folder / f"{film}-{n:02}-{name}.jpg") for n, (at, name) in enumerate(moments(plan), 1)]
+        shoot(Stage(made, plan), shots)
+        report.add("ok", film, f"{len(shots)} pictures; the film will be about {plan['seconds']:.0f} seconds")
+    return report, True

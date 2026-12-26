@@ -29,3 +29,13 @@ Status: done.
 Deviations: the plan is the timeline's. An unknown look of a part or a traveller can't reach the drawings (the map's check allows only the fixed ones); it would be drawn as a plain box. The tests draw the fullest and the emptiest maps there may be.
 
 Checked with `sdlc_stage.py verify --phase 2`: exit code 0.
+
+## Phase 3: The `stills` command
+
+Status: done.
+
+`python -m vdlc_explain stills [--out FOLDER]` draws a picture of each scene of the films that have lines.
+
+Deviations: the pictures are JPEGs drawn by Chrome, like the frames of the film, not SVG files, so that the owner sees what the film will show. The folder is explain-work without --out, as in the design. Nothing refuses a folder inside the repository: the cartoon's and the shows' work folders are there too, and nothing in it is committed.
+
+Checked with `sdlc_stage.py verify --phase 3 --full`: exit code 0.

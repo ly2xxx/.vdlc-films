@@ -6,7 +6,7 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 WORKFLOW = (ROOT / ".github/workflows/vdlc-github-book.yml").read_text(encoding="utf-8")
 
 HEADINGS = ["The skills", "How they connect", "From a page to a film", "From a repository to a guide", "What it does", "Engine and content repositories", "One-time setup", "Run it", "Sketch draft",
-            "Quality control", "Outputs", "Cartoon", "Exit codes and costs", "Obsidian vault"]
+            "Quality control", "Outputs", "Cartoon", "Exit codes and costs", "Obsidian vault", "Licence"]
 
 
 def _section(heading: str) -> str:

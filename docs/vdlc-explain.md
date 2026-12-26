@@ -238,7 +238,8 @@ Read on Dec 25, 2026 (`main` at 6c8a9e8).
   member or collaborator. `/map` also writes the lines again.
 - The job that reads the code and holds the key can't write to the repository. The map is always made from, and
   checked against, the newest commit of the default branch.
-- The films are artifacts for 90 days or the repository's shorter limit. The final comment says how to keep one: attach it
+- The films are artifacts, `explain-for-everyone-<repository>` and `explain-for-developers-<repository>`, for 90 days or the
+  repository's shorter limit. The final comment says how to keep one: attach it
   to a comment, where GitHub plays it.
 - `/film` runs `check` first and stops when a quote is gone from the branch's code.
 - A `docs/explain/` without a `map.json` is somebody else's: the run stops and says so.

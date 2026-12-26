@@ -422,7 +422,7 @@ jobs:
 
   sound:
     name: 6 · Mix the sound
-    needs: [request, voices]
+    needs: voices
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -466,7 +466,7 @@ jobs:
 
   film:
     name: 7 · Film
-    needs: [request, sound]
+    needs: sound
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -507,7 +507,7 @@ jobs:
         if: hashFiles('work/*-for-everyone.mp4') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: explain-for-everyone
+          name: explain-for-everyone-${{ github.event.repository.name }}
           path: work/*-for-everyone.mp4
           if-no-files-found: error
           retention-days: 90
@@ -517,7 +517,7 @@ jobs:
         if: hashFiles('work/*-for-developers.mp4') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: explain-for-developers
+          name: explain-for-developers-${{ github.event.repository.name }}
           path: work/*-for-developers.mp4
           if-no-files-found: error
           retention-days: 90
@@ -525,7 +525,7 @@ jobs:
 
   link:
     name: 8 · Link the films
-    needs: [request, film]
+    needs: film
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -535,7 +535,7 @@ jobs:
       - name: Put the links on the pull request
         env:
           GH_TOKEN: ${{ github.token }}
-          NUMBER: ${{ needs.request.outputs.number }}
+          NUMBER: ${{ github.event.issue.number }}
           EVERYONE: ${{ needs.film.outputs.everyone }}
           DEVELOPERS: ${{ needs.film.outputs.developers }}
         run: |

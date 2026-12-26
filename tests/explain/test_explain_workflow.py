@@ -33,7 +33,8 @@ def test_the_jobs_say_what_they_do() -> None:
 
 def test_nothing_is_recorded_before_somebody_replies_film_and_the_quotes_are_checked() -> None:
     assert JOBS["voices"]["if"] == "needs.request.outputs.do == 'film'"
-    assert (JOBS["sound"]["needs"], JOBS["film"]["needs"], JOBS["link"]["needs"]) == (["request", "voices"], ["request", "sound"], ["request", "film"])
+    assert (JOBS["sound"]["needs"], JOBS["film"]["needs"], JOBS["link"]["needs"]) == ("voices", "sound", "film")   # not request too: GitHub would draw a line for it, past the first row
+    assert JOBS["link"]["steps"][0]["env"]["NUMBER"] == "${{ github.event.issue.number }}"   # /film is always a comment
     ids = [one.get("id") for one in JOBS["voices"]["steps"]]
     assert ids.index("check") < ids.index("voices") and step("voices", "check")["run"] == "python -m vdlc_explain check"
 
@@ -86,7 +87,8 @@ def test_other_peoples_actions_are_pinned_and_the_engine_is_this_files_commit() 
 
 def test_sound_and_video_are_artifacts() -> None:
     kept = {one["with"]["name"]: one["with"]["retention-days"] for _, one in STEPS if "upload-artifact" in one.get("uses", "")}
-    assert kept == {"guide-0": 1, "guide-1": 1, "guide-2": 1, "work-voices": 1, "work-sound": 1, "explain-stills": 90, "explain-for-everyone": 90, "explain-for-developers": 90}
+    assert kept == {"guide-0": 1, "guide-1": 1, "guide-2": 1, "work-voices": 1, "work-sound": 1, "explain-stills": 90,
+                    "explain-for-everyone-${{ github.event.repository.name }}": 90, "explain-for-developers-${{ github.event.repository.name }}": 90}
 
 
 def test_a_failure_says_why_and_every_output_exists() -> None:

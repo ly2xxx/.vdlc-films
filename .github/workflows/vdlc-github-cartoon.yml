@@ -308,6 +308,8 @@ jobs:
     permissions:
       contents: read
     outputs:
+      film: ${{ needs.request.outputs.film }}   # for the next job
+      ref: ${{ needs.request.outputs.ref }}
       problem: ${{ steps.voices.outputs.problem }}
     steps:
       - name: Get the film
@@ -346,18 +348,20 @@ jobs:
 
   sound:
     name: 6 · Mix the sound
-    needs: [request, voices]
+    needs: voices
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
     outputs:
+      film: ${{ needs.voices.outputs.film }}   # for the next job
+      ref: ${{ needs.voices.outputs.ref }}
       problem: ${{ steps.sound.outputs.problem }}
     steps:
       - name: Get the film
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.request.outputs.ref }}
+          ref: ${{ needs.voices.outputs.ref }}
           persist-credentials: false
       - name: Get the engine   # at the same commit as this file
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -379,7 +383,7 @@ jobs:
       - name: Mix the voices, the sounds and the music
         id: sound
         env:
-          FILM: ${{ needs.request.outputs.film }}
+          FILM: ${{ needs.voices.outputs.film }}
         run: python -m vdlc_cartoon sound "films/$FILM" --out work
       - name: Hand it on
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -394,19 +398,21 @@ jobs:
 
   film:
     name: 7 · Film
-    needs: [request, sound]
+    needs: sound
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
     outputs:
+      film: ${{ needs.sound.outputs.film }}   # for the next job
+      ref: ${{ needs.sound.outputs.ref }}
       problem: ${{ steps.film.outputs.problem }}
       video: ${{ steps.video.outputs.artifact-url }}
     steps:
       - name: Get the film
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.request.outputs.ref }}
+          ref: ${{ needs.sound.outputs.ref }}
           persist-credentials: false
       - name: Get the engine   # at the same commit as this file
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -429,13 +435,13 @@ jobs:
         id: film
         timeout-minutes: 35
         env:
-          FILM: ${{ needs.request.outputs.film }}
+          FILM: ${{ needs.sound.outputs.film }}
         run: python -m vdlc_cartoon film "films/$FILM" --out work
       - name: Keep the video for 30 days
         id: video
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: cartoon-${{ needs.request.outputs.film }}
+          name: cartoon-${{ needs.sound.outputs.film }}
           path: work/*.mp4
           if-no-files-found: error
           retention-days: 30
@@ -443,7 +449,7 @@ jobs:
 
   link:
     name: 8 · Link the video
-    needs: [request, film]
+    needs: film
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -454,7 +460,7 @@ jobs:
       - name: Get the film
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.request.outputs.ref }}
+          ref: ${{ needs.film.outputs.ref }}
           persist-credentials: false
       - name: Get the engine   # at the same commit as this file
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -468,7 +474,7 @@ jobs:
       - name: Put the link on the pull request
         env:
           GH_TOKEN: ${{ github.token }}
-          FILM: ${{ needs.request.outputs.film }}
+          FILM: ${{ needs.film.outputs.film }}
           VIDEO: ${{ needs.film.outputs.video }}
           OWNER: ${{ github.repository_owner }}
         run: |

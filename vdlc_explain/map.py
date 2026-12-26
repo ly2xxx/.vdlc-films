@@ -305,9 +305,10 @@ Rules:
 - Every claim has evidence: a path and a quote. The quote is copied letter by letter from ONE line of the files below, {QUOTE} characters or more, without the line number. Choose the line
   that shows the claim is true, best the code or workflow that does it. A claim you can't quote, you leave out. Never guess.
 - 3 to 8 parts, the ones that matter most, on one level: either steps of the work or groups of files, not a mixture of big and tiny things. "path" is a folder or file of this repository.
+- Together the parts cover everything that the README says this project makes, runs or offers, each under the name its owner gives it, also what is not on the main way: a second product, a daily job. A check or an approval is a decision, never a part.
 - Work that is done by another repository, company or service is a part with "outside": true and "path": "". Say only what this repository asks of it.
 - The journey is the ONE main way through: 2 to 6 parts in order, each joined to the next by a link in "links" with its own quote. A collection of documents may have none: [].
-- Up to 3 decisions: where something is stopped or let through. "person" only when a human being really decides there.
+- Up to 3 decisions: where something is stopped or let through, "at" the part whose work waits for it. "person" only when a human being really decides there.
 - "plain" has no file name, no abbreviation and no computer word. Write as if to a friend: short, concrete, true.
 - "start" has only what the repository really says; leave out a key you can't quote.
 - Up to 8 words, the ones a newcomer meets first.

@@ -1,6 +1,6 @@
 # VDLC explain: status
 
-Design: [`docs/vdlc-explain.md`](../../docs/vdlc-explain.md) · Base branch: `main` · State: in progress
+Design: [`docs/vdlc-explain.md`](../../docs/vdlc-explain.md) · Base branch: `main` · State: complete
 
 | Piece | Repository | Feature | Issue | Pull request | Status |
 | :-- | :-- | :-- | :-- | :-- | :-- |
@@ -22,7 +22,7 @@ The first real guide is the film studio's, for Yang to examine the next day.
 
 ## Next
 
-The film studio's guide: Yang looks at the films and merges its pull request, or not.
+Nothing left to build. The film studio's guide, [yang_film_studio 190](https://github.com/ly2xxx/yang_film_studio/pull/190), is filmed; Yang looks at it and decides about the merge.
 
 ## Deviations and follow-ups
 
@@ -33,4 +33,6 @@ The film studio's guide: Yang looks at the films and merges its pull request, or
   part has a sentence and a quote like any other. The scan stopped the plan for an invented key; the rules now forbid them.
 - Piece 4: the film for everyone also shows parts that the journey doesn't pass (`rooms`), or the studio's shows would be missing.
 - After piece 8: the first real guide left out the studio's shows and its lines were dull; [276](https://github.com/ly2xxx/.vdlc-films/pull/276)
-  changed both prompts.
+  changed both prompts. The second had the shows, but clipped sentences; [278](https://github.com/ly2xxx/.vdlc-films/pull/278) asks for whole
+  ones. That change has not met the model yet. The studio's final map and lines were corrected by hand.
+- Whole suite on `main` at the close: 1161 passed, 32 skipped.

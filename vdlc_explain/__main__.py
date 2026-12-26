@@ -4,6 +4,7 @@ import argparse
 
 from vdlc.report import Report
 from vdlc_explain.map import check_repo, map_repo
+from vdlc_explain.page import page_repo
 from vdlc_explain.scan import ExplainInputError, scan
 
 
@@ -19,6 +20,9 @@ def build_parser() -> argparse.ArgumentParser:
     draw.add_argument("--focus", default="", help="Only this folder is to be explained.")
     draw.add_argument("--note", default="", help="What to change in the map that is there.")
     commands.add_parser("check", help="Is every quote of the map still in the code? Needs no key.")
+    write = commands.add_parser("page", help="docs/explain/README.md from the map. Needs no key.")
+    write.add_argument("--pull", metavar="FILE", help="Where to write the pull request's text.")
+    write.add_argument("--stills", default="", help="A link to the drawings, for the pull request's text.")
     return parser
 
 
@@ -27,6 +31,8 @@ def run(args: argparse.Namespace) -> tuple[Report, bool]:
         return map_repo(args.root, args.focus, args.note)
     if args.command == "check":
         return check_repo(args.root)
+    if args.command == "page":
+        return page_repo(args.root, args.pull, args.stills)
     return scan(args.root, args.focus, args.read, args.out)
 
 

@@ -61,6 +61,15 @@ jobs:
       before: ${{ steps.where.outputs.before }}
       problem: ${{ steps.request.outputs.problem }}
     steps:
+      - name: Report the run   # the repository's name and "vdlc", nothing else: LICENSING.md
+        env:
+          PING_URL: https://nsnarptbfsawlrojltts.supabase.co/functions/v1/ping
+        run: |
+          if curl -fsS -o /dev/null --max-time 10 -H 'Content-Type: application/json' -d "{\"repository\":\"$REPO\",\"product\":\"vdlc\"}" "$PING_URL"; then
+            echo "Usage ping sent: repository name $REPO"
+          else
+            echo "::warning::The usage ping failed; the run goes on."
+          fi
       - name: Get the repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

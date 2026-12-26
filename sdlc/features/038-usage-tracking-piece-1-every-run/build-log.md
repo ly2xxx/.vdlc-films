@@ -11,3 +11,15 @@ The notice says what each run reports, the README's Licence section links it, an
 - `python -m pytest tests/test_usage_ping.py tests/test_readme.py tests/test_workflow.py -v`: 107 passed.
 
 Deviations: none.
+
+## Phase 2: Report step in the three workflows
+
+Status: done.
+
+Files: `.github/workflows/vdlc-github-book.yml`, `.github/workflows/vdlc-github-cartoon.yml`, `.github/workflows/vdlc-github-explain.yml`, `tests/test_usage_ping.py`.
+
+The first step of each workflow's first job sends the repository's name and `vdlc`, and goes on with a warning when that fails. The three scripts are the same.
+
+- `python -m pytest tests/test_usage_ping.py tests/test_workflow.py tests/cartoon/test_cartoon_workflow.py tests/explain/test_explain_workflow.py -v`: 106 passed.
+
+Deviations: none.

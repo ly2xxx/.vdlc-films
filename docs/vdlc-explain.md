@@ -102,6 +102,9 @@ Read on Dec 25, 2026 (`main` at 6c8a9e8).
   `map [--focus F] [--note TEXT]` and `check`. Every entry of a claim has `evidence` and `support`; `words` have neither.
   `left_out` holds sentences. `start.read_first` is always a list. `check` writes line numbers that moved. Test helpers `quote`, `MAP`, `answer`,
   `Model` and `mapped` are in `tests/explain/test_map_check.py`. `post_json` is the function that sends.
+- **Piece 3** (`vdlc_explain/page.py`, feature 033): `page(made)`, `pull_text(made, films, stills)`, `film_lines(root)`,
+  `page_repo(root, pull, stills)`, and the escapes `plain`, `code`, `drawn`. Command `page [--pull FILE] [--stills TEXT]`. With
+  `everyone.json` or `developer.json` there, the pull request's text has their numbered lines and offers `/line` and `/film`.
 
 ## Piece 1: Read the code
 
@@ -166,6 +169,9 @@ Read on Dec 25, 2026 (`main` at 6c8a9e8).
   a joke states no fact; numbers, names and paths must be in the map; at most 14 words a
   sentence; at most 150 words for everyone, 250 for developers.
 - For everyone: no paths, no commands, and a term only if `words` explains it.
+- Names: `scenes(made, film)`, `check_line`, `arrange(answer, made, film, keep)`, `plain_lines(scene, made)` (the map's own sentences, when
+  two answers of the model break the rules), `read_lines`, `write_lines`, `check_lines(root, made)`, `edit(films, reply)`, `lines_repo(root,
+  note, reply, films_for, post_json)`, `FILMS = ("everyone", "developer")`. A file is `{"film", "lines"}`. Ids run on through both films.
 - `--for everyone`, `developer` or `both` chooses the films; later steps make the films that have lines.
 - `/line 3 …`, `/line 3 drop` and `/lines note` work as in the cartoon. When the model fails twice, the
   film uses the map's own `plain` or `dev` sentences, without jokes.

@@ -8,7 +8,7 @@ Design: [`docs/vdlc-explain.md`](../../docs/vdlc-explain.md) · Base branch: `ma
 | 2: The map | .vdlc-films | `032-vdlc-explain-piece-2-the-map` | [234](https://github.com/ly2xxx/.vdlc-films/issues/234) | [241](https://github.com/ly2xxx/.vdlc-films/pull/241) | merged |
 | 3: The page | .vdlc-films | `033-vdlc-explain-piece-3-the-page` | [243](https://github.com/ly2xxx/.vdlc-films/issues/243) | [247](https://github.com/ly2xxx/.vdlc-films/pull/247) | merged |
 | 4: The lines | .vdlc-films | `034-vdlc-explain-piece-4-the-lines` | [249](https://github.com/ly2xxx/.vdlc-films/issues/249) | [253](https://github.com/ly2xxx/.vdlc-films/pull/253) | merged |
-| 5: The drawings | .vdlc-films | | | | planned |
+| 5: The drawings | .vdlc-films | `035-vdlc-explain-piece-5-the-drawings` | [255](https://github.com/ly2xxx/.vdlc-films/issues/255) | [260](https://github.com/ly2xxx/.vdlc-films/pull/260) | merged |
 | 6: The films | .vdlc-films | | | | planned |
 | 7: The workflow | .vdlc-films | | | | planned |
 | 8: The skill and the setup | vdlc-plugin, .vdlc-films | | | | planned |
@@ -22,7 +22,7 @@ The first real guide is the film studio's, for Yang to examine the next day.
 
 ## Next
 
-Piece 5.
+Piece 6.
 
 ## Deviations and follow-ups
 

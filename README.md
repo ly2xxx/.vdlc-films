@@ -411,3 +411,9 @@ Open the content repository folder as a vault in Obsidian.
 This repository has no films of its own. `tests/fixtures/studio/` holds a copy of
 film `001-walter-dad` and its cards as sample data for the tests; the real films are
 in [`ly2xxx/yang_film_studio`](https://github.com/ly2xxx/yang_film_studio).
+
+## Licence
+
+[PolyForm Noncommercial 1.0.0](LICENSE): free for any noncommercial use, the same as the
+[`vdlc-github` plugin](https://github.com/ly2xxx/vdlc-plugin). The Python packages and the voices that a run downloads
+keep their own licences.

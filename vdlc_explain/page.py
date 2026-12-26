@@ -6,7 +6,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from vdlc_explain.map import Map, claims
+from vdlc.report import Report
+from vdlc_explain.map import Map, claims, read_map, usable
 from vdlc_explain.scan import GUIDE, ExplainInputError
 
 PAGE = f"{GUIDE}/README.md"
@@ -161,3 +162,23 @@ def pull_text(made: Map, films: dict[str, list[dict[str, Any]]], stills: str = "
                 "| `/film` | the films are recorded, about 15 minutes; the links appear here |"]
     out += ["", "Merge it to keep the page. The films are downloads and are never committed or posted."]
     return "\n".join(out) + "\n"
+
+
+def page_repo(root: str | Path = ".", pull: str | Path | None = None, stills: str = "") -> tuple[Report, bool]:
+    root = Path(root)
+    made, report = read_map(root), Report("VDLC explain: the page")
+    try:
+        why = usable(made)
+        text = "" if why else page(made)
+        asked = "" if why else pull_text(made, film_lines(root), stills)
+    except (KeyError, TypeError, IndexError, AttributeError) as exc:
+        raise ExplainInputError(f"map.json lacks {exc}; run check, which says what is wrong") from None
+    if why:
+        report.add("fail", "map.json", why)
+        return report, False
+    (root / PAGE).write_text(text, encoding="utf-8")
+    report.add("ok", PAGE, f"{len(text.splitlines())} lines")
+    if pull:
+        Path(pull).write_text(asked, encoding="utf-8")
+        report.add("ok", "pull request", f"{len(asked)} characters")
+    return report, True

@@ -29,3 +29,13 @@ Status: done.
 Deviations: a film that is still too big, or long, is a warning and is kept: it can be downloaded, only not attached to a comment. One without picture, sound or its whole length fails. The loudness is reported; the mix sets it.
 
 Checked with `sdlc_stage.py verify --phase 3`: exit code 0.
+
+## Phase 4: Lazy imports and unchanged old parts
+
+Status: done.
+
+The command line and every command but voices, sound and film run in a Python where numpy, scipy, soundfile, the shows' engine and Playwright can't be found.
+
+Deviations: no test compares the old parts with the approved tag, because a checkout on GitHub has no tags; the pipeline's scope check proves that only this plan's files changed.
+
+Checked with `sdlc_stage.py verify --phase 4 --full`: exit code 0.

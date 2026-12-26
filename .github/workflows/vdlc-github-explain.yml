@@ -1,0 +1,563 @@
+# A guide on how a repository works: a page and two short cartoon films, for people who don't code and for a developer on the first day.
+# The repository's own workflow calls it (templates/vdlc-explain.yml): who may start it, the replies and the secret stay there.
+#
+# 1 reads the code and draws the map of it, each fact with a quote from the code. 2 writes the words of the films, 3 draws a still of each
+# scene, 4 opens the pull request. Its owner checks the map and the words and changes them by replying. A "/film" there starts at 5: the
+# voices, the sound, the films, and links to the finished videos on the pull request.
+#
+# The guide is the folder docs/explain on the branch explain/guide. No other file of the repository is touched, and its code is read but
+# never run. The jobs that read the code or ask the model can't write to the repository. Sound and video are never committed: the videos
+# are artifacts for 90 days, and what the jobs hand on, named guide-… and work-…, for one.
+# Every job runs the engine at the commit of this file. Nothing that a person or the model wrote stands inside a script: `env` holds it.
+name: VDLC Explain
+
+on:
+  workflow_call:
+    inputs:
+      focus:
+        description: "Only this folder is to be explained; empty for the whole repository, or when an issue or a reply started the run"
+        default: ""
+        type: string
+      for:
+        description: "Whose film: both, everyone or developer"
+        default: both
+        type: string
+      private-ok:
+        description: "The owner's word that parts of a private repository may be sent to Ollama Cloud"
+        default: false
+        type: boolean
+    secrets:
+      OLLAMA_API_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  REPO: ${{ github.repository }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  PYTHONSAFEPATH: "1"   # nothing in the repository can stand in for the engine
+
+jobs:
+  request:
+    name: Read the request
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    outputs:
+      do: ${{ steps.request.outputs.do }}
+      words: ${{ steps.request.outputs.words }}
+      focus: ${{ steps.request.outputs.focus }}
+      for: ${{ steps.request.outputs.for }}
+      number: ${{ steps.request.outputs.number }}
+      code: ${{ steps.where.outputs.code }}
+      before: ${{ steps.where.outputs.before }}
+      problem: ${{ steps.request.outputs.problem }}
+    steps:
+      - name: Get the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Find the guide's branch and the pull request
+        id: where
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL: ${{ github.event_name == 'issue_comment' && github.event.issue.number || '' }}
+        run: |
+          echo "code=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          before=$(gh api "repos/$REPO/git/matching-refs/heads/explain/guide" --jq '.[] | select(.ref == "refs/heads/explain/guide") | .object.sha')
+          if [ -n "$PULL" ]; then
+            gh api "repos/$REPO/pulls/$PULL" > "$RUNNER_TEMP/pull.json"
+            if [ -n "$before" ] && [ "$(jq -r '.head.ref' "$RUNNER_TEMP/pull.json")" = explain/guide ]; then echo "reply=true" >> "$GITHUB_OUTPUT"; fi
+          fi
+          echo "before=$before" >> "$GITHUB_OUTPUT"
+      - name: Get the guide so far
+        if: steps.where.outputs.reply == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ steps.where.outputs.before }}
+          path: guide-so-far
+          sparse-checkout: docs/explain
+          persist-credentials: false
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the engine
+        uses: ./.vdlc-engine/.github/actions/cartoon-prepare
+      - name: Read the request
+        id: request
+        env:
+          FIELD_FOCUS: ${{ inputs.focus }}
+          FIELD_FOR: ${{ inputs.for }}
+          PRIVATE_OK: ${{ inputs.private-ok }}
+          REPLY: ${{ steps.where.outputs.reply }}
+        run: |
+          root=.
+          if [ "$REPLY" = true ]; then root=guide-so-far; fi
+          python -m vdlc_explain --root "$root" request --pull "$RUNNER_TEMP/pull.json"
+      - name: Show that the reply was seen
+        if: steps.request.outputs.do != 'nothing' && github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: gh api "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes > /dev/null || true
+      - name: Hand it on
+        if: steps.where.outputs.reply == 'true' && steps.request.outputs.do != 'nothing'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: guide-0
+          path: guide-so-far/docs/explain
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  map:
+    name: 1 · Read the code and draw the map
+    needs: request
+    if: contains(fromJSON('["start", "map"]'), needs.request.outputs.do)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      problem: ${{ steps.map.outputs.problem }}
+    steps:
+      - name: Get the repository's code   # read, never run
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.request.outputs.code }}
+          persist-credentials: false
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the engine
+        uses: ./.vdlc-engine/.github/actions/cartoon-prepare
+      - name: Leave an older guide aside
+        run: rm -rf docs/explain
+      - name: Get the guide so far
+        if: needs.request.outputs.do == 'map'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: guide-0
+          path: docs/explain
+      - name: Read the code and draw the map
+        id: map
+        env:
+          DO: ${{ needs.request.outputs.do }}
+          WORDS: ${{ needs.request.outputs.words }}
+          FOCUS: ${{ needs.request.outputs.focus }}
+          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+          OLLAMA_HOST: ${{ vars.OLLAMA_HOST || 'https://ollama.com' }}
+          VDLC_TEXT_MODEL: ${{ vars.VDLC_TEXT_MODEL || 'deepseek-v4.1-flash:cloud' }}
+        run: python -m vdlc_explain map --focus="$FOCUS" --note="$WORDS"
+      - name: Hand it on
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: guide-1
+          path: docs/explain
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  lines:
+    name: 2 · Write the words
+    needs: [request, map]
+    if: ${{ !cancelled() && (needs.map.result == 'success' || (needs.map.result == 'skipped' && contains(fromJSON('["lines", "line"]'), needs.request.outputs.do))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      problem: ${{ steps.lines.outputs.problem || steps.page.outputs.problem }}
+    steps:
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the engine
+        uses: ./.vdlc-engine/.github/actions/cartoon-prepare
+      - name: Get the guide so far
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ needs.map.result == 'success' && 'guide-1' || 'guide-0' }}
+          path: docs/explain
+      - name: Write or change the words
+        id: lines
+        env:
+          DO: ${{ needs.request.outputs.do }}
+          WORDS: ${{ needs.request.outputs.words }}
+          FOR: ${{ needs.request.outputs.for }}
+          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+          OLLAMA_HOST: ${{ vars.OLLAMA_HOST || 'https://ollama.com' }}
+          VDLC_TEXT_MODEL: ${{ vars.VDLC_TEXT_MODEL || 'deepseek-v4.1-flash:cloud' }}
+        run: |
+          case "$DO" in
+            start) how=(--for="$FOR") ;;
+            lines) how=(--note="$WORDS") ;;
+            line) how=(--reply="$WORDS") ;;
+            *) how=() ;;
+          esac
+          python -m vdlc_explain lines "${how[@]}"
+      - name: Write the page
+        id: page
+        run: python -m vdlc_explain page
+      - name: Hand it on
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: guide-2
+          path: docs/explain
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  stills:
+    name: 3 · Draw the stills
+    needs: [request, lines]
+    if: ${{ !cancelled() && needs.lines.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      problem: ${{ steps.stills.outputs.problem }}
+      link: ${{ steps.keep.outputs.artifact-url }}
+    steps:
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the engine
+        uses: ./.vdlc-engine/.github/actions/cartoon-prepare
+      - name: Get the guide so far
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: guide-2
+          path: docs/explain
+      - name: Draw a still of each scene
+        id: stills
+        run: python -m vdlc_explain stills --out work
+      - name: Keep the stills for 90 days
+        id: keep
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: explain-stills
+          path: work/stills
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true
+
+  pull:
+    name: 4 · ✋ Open the pull request
+    needs: [request, stills]
+    if: ${{ !cancelled() && needs.stills.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      problem: ${{ steps.save.outputs.problem || steps.pull.outputs.problem }}
+    steps:
+      - name: Get the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          filter: blob:none
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the engine
+        uses: ./.vdlc-engine/.github/actions/cartoon-prepare
+      - name: Get the guide so far
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: guide-2
+          path: ${{ runner.temp }}/guide/docs/explain
+      - name: Save the guide on its branch
+        id: save
+        env:
+          CODE: ${{ needs.request.outputs.code }}
+          BEFORE: ${{ needs.request.outputs.before }}
+          DO: ${{ needs.request.outputs.do }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          names=(map.json README.md everyone.json developer.json)
+          if [ "$(git rev-parse -q --verify refs/remotes/origin/explain/guide || true)" != "$BEFORE" ]; then
+            echo "problem=the branch explain/guide was changed while this run worked: reply or start again" >> "$GITHUB_OUTPUT"; exit 1
+          fi
+          if [ -z "$BEFORE" ]; then
+            git switch -q -c explain/guide "$CODE"
+          else
+            git switch -q explain/guide
+            if [ "$DO" = start ] || [ "$DO" = map ]; then   # the map is of the newest code
+              if ! git merge -q --no-edit "$CODE" && git diff --name-only --diff-filter=U | grep -qvxF "$(printf 'docs/explain/%s\n' "${names[@]}")"; then
+                echo "problem=the branch explain/guide does not fit the main branch any more: merge or delete it, then start again" >> "$GITHUB_OUTPUT"; exit 1
+              fi
+            fi
+          fi
+          mkdir -p docs/explain
+          for name in "${names[@]}"; do
+            if [ -f "$RUNNER_TEMP/guide/docs/explain/$name" ]; then
+              cp "$RUNNER_TEMP/guide/docs/explain/$name" "docs/explain/$name"
+              git add -f "docs/explain/$name"
+            else
+              git rm -q -f --ignore-unmatch "docs/explain/$name"
+            fi
+          done
+          if git diff --cached --quiet && [ ! -f "$(git rev-parse --git-path MERGE_HEAD)" ]; then echo "Nothing changed"; else git commit -q -m "explain: how this repository works"; fi
+          git push -q origin HEAD:refs/heads/explain/guide
+      - name: Open the pull request, or bring it up to date
+        id: pull
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STILLS: ${{ needs.stills.outputs.link }}
+          NUMBER: ${{ needs.request.outputs.number }}
+          OWNER: ${{ github.repository_owner }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          python -m vdlc_explain --root "$RUNNER_TEMP/guide" page --pull "$RUNNER_TEMP/body.md" --stills "[download them]($STILLS) (kept for 90 days)"
+          pull=$(gh api -X GET "repos/$REPO/pulls" -f state=open -f head="$OWNER:explain/guide" --jq '.[0].number // empty')
+          if [ -n "$pull" ]; then
+            gh api -X PATCH "repos/$REPO/pulls/$pull" -F body=@"$RUNNER_TEMP/body.md" > /dev/null
+          elif ! pull=$(gh api "repos/$REPO/pulls" -f title="How ${REPO#*/} works" -f head=explain/guide -f base="$BASE" -F body=@"$RUNNER_TEMP/body.md" --jq .number); then
+            echo "problem=the pull request could not be opened: there may be nothing new on explain/guide, or Actions may not open pull requests here (Settings > Actions > General)" >> "$GITHUB_OUTPUT"; exit 1
+          fi
+          address="$GITHUB_SERVER_URL/$REPO/pull/$pull"
+          { printf '[The pull request, with the map and the words](%s)\n\n' "$address"; cat "$RUNNER_TEMP/body.md"; } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$NUMBER" ]; then
+            if [ "$NUMBER" = "$pull" ]; then text="Done: the text above is the new one. Reply \`/film\` when it is right."; else text="The guide is ready to check: $address"; fi
+            gh api "repos/$REPO/issues/$NUMBER/comments" -f body="$text" > /dev/null
+          fi
+
+  voices:
+    name: 5 · Record the voices
+    needs: request
+    if: needs.request.outputs.do == 'film'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      problem: ${{ steps.check.outputs.problem || steps.voices.outputs.problem }}
+    steps:
+      - name: Get the repository's code   # read, never run
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.request.outputs.code }}
+          persist-credentials: false
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the engine
+        uses: ./.vdlc-engine/.github/actions/cartoon-prepare
+      - name: Leave an older guide aside
+        run: rm -rf docs/explain
+      - name: Get the guide so far
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: guide-0
+          path: docs/explain
+      - name: Is every quote still in the code?
+        id: check
+        run: python -m vdlc_explain check
+      - name: Get the voice model
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/vdlc-shows/kokoro
+          key: vdlc-shows-kokoro-v1.0
+      - name: Record every line
+        id: voices
+        timeout-minutes: 35
+        run: python -m vdlc_explain voices --out work
+      - name: Hand it on
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: work-voices
+          path: work
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  sound:
+    name: 6 · Mix the sound
+    needs: [request, voices]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      problem: ${{ steps.sound.outputs.problem }}
+    steps:
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the engine
+        uses: ./.vdlc-engine/.github/actions/cartoon-prepare
+      - name: Get the guide so far
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: guide-0
+          path: docs/explain
+      - name: Get what is made so far
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: work-*
+          path: work
+          merge-multiple: true
+      - name: Mix the voices, the sounds and the music
+        id: sound
+        run: python -m vdlc_explain sound --out work
+      - name: Hand it on
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: work-sound
+          path: |
+            work/*.wav
+            work/*.timeline.json
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  film:
+    name: 7 · Film
+    needs: [request, sound]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      problem: ${{ steps.film.outputs.problem }}
+      everyone: ${{ steps.everyone.outputs.artifact-url }}
+      developers: ${{ steps.developers.outputs.artifact-url }}
+    steps:
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the engine
+        uses: ./.vdlc-engine/.github/actions/cartoon-prepare
+        with:
+          tools: "true"
+      - name: Get the guide so far
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: guide-0
+          path: docs/explain
+      - name: Get what is made so far
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: work-*
+          path: work
+          merge-multiple: true
+      - name: Draw the films and join them with their sound
+        id: film
+        timeout-minutes: 50
+        run: python -m vdlc_explain film --out work
+      - name: Keep the film for everyone
+        id: everyone
+        if: hashFiles('work/*-for-everyone.mp4') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: explain-for-everyone
+          path: work/*-for-everyone.mp4
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true
+      - name: Keep the film for developers
+        id: developers
+        if: hashFiles('work/*-for-developers.mp4') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: explain-for-developers
+          path: work/*-for-developers.mp4
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true
+
+  link:
+    name: 8 · Link the films
+    needs: [request, film]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Put the links on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ needs.request.outputs.number }}
+          EVERYONE: ${{ needs.film.outputs.everyone }}
+          DEVELOPERS: ${{ needs.film.outputs.developers }}
+        run: |
+          {
+            printf 'The films are ready to download (kept for 90 days):\n\n'
+            if [ -n "$EVERYONE" ]; then printf -- '- [For everyone](%s)\n' "$EVERYONE"; fi
+            if [ -n "$DEVELOPERS" ]; then printf -- '- [For a new developer](%s)\n' "$DEVELOPERS"; fi
+            printf '\nTo keep one for longer, unzip it and drag the video into a comment here: GitHub plays it on the page. Merge when you like the guide, or change words and reply `/film` again.\n'
+          } > ready.md
+          cat ready.md >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$REPO/issues/$NUMBER/comments" -F body=@ready.md > /dev/null
+
+  problem:
+    name: Say what went wrong
+    needs: [request, map, lines, stills, pull, voices, sound, film, link]
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Say what went wrong
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          NUMBER: ${{ needs.request.outputs.number }}
+        run: |
+          jq -r 'to_entries[] | select(.value.result == "failure") | "- **\(.key)**: " +
+            ((.value.outputs.problem // "") | if . == "" then "it gave no reason: see its log" else gsub("[\\r\\n`]+"; " ") | "`" + . + "`" end)' \
+            <<< "$NEEDS" > why.txt
+          { printf 'This did not work:\n\n'; cat why.txt; printf '\nWhat was there before is unchanged. [The run](%s)\n' "$RUN_URL"; } > why.md
+          cat why.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$NUMBER" ]; then gh api "repos/$REPO/issues/$NUMBER/comments" -F body=@why.md > /dev/null; fi

@@ -9,3 +9,13 @@ Status: done.
 Deviations: no lines at all is an input error (exit code 2), as in the other commands, not an empty report. Tests that need the sound packages are skipped one by one without them; explain-tests.yml, which has them, runs them all.
 
 Checked with `sdlc_stage.py verify --phase 1`: exit code 0.
+
+## Phase 2: Sound mix, timeline guard and the `sound` command
+
+Status: done.
+
+`sound_repo` places the voices with the timeline, adds the effects and a small tune that is softer while somebody speaks, and writes <film>.wav and <film>.timeline.json with the mouth of each line. A line changed since its recording stops it.
+
+Deviations: the mix is its own function on the cartoon's sounds and the shows' loudness, because the cartoon's reads a book's acting plan. A stale line or a missing recording is an input error (exit code 2).
+
+Checked with `sdlc_stage.py verify --phase 2`: exit code 0.

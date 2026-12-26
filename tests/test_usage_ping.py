@@ -1,8 +1,12 @@
 """Every run reports its repository's name: the notice in the documents and the templates, and the step that sends it. No test sends a real report."""
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
+from typing import Any
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 README_SENTENCE = "Each run reports its repository's name: [Usage tracking](LICENSING.md#usage-tracking)."
@@ -25,6 +29,18 @@ This report is a condition of use and can't be turned off. If you don't agree, d
 workflows. The record shows how widely vdlc is used. To have a repository's record removed,
 contact [ly2xxx on GitHub](https://github.com/ly2xxx).
 """
+PING_URL = "https://nsnarptbfsawlrojltts.supabase.co/functions/v1/ping"
+APPROVED_RUN_SCRIPT = r"""if curl -fsS -o /dev/null --max-time 10 -H 'Content-Type: application/json' -d "{\"repository\":\"$REPO\",\"product\":\"vdlc\"}" "$PING_URL"; then
+  echo "Usage ping sent: repository name $REPO"
+else
+  echo "::warning::The usage ping failed; the run goes on."
+fi
+"""
+WORKFLOWS = {   # and the first job of each
+    ".github/workflows/vdlc-github-book.yml": "resolve",
+    ".github/workflows/vdlc-github-cartoon.yml": "request",
+    ".github/workflows/vdlc-github-explain.yml": "request",
+}
 
 
 def _readme_section(heading: str) -> str:
@@ -48,3 +64,49 @@ def test_templates_warn_about_usage_tracking() -> None:
         lines = (ROOT / "templates" / name).read_text(encoding="utf-8").splitlines()
         index = next(n for n, line in enumerate(lines) if line.startswith("name:"))
         assert lines[index - 1] == TEMPLATE_NOTICE and lines.count(TEMPLATE_NOTICE) == 1, name
+
+
+def _workflow(path: str) -> dict[str, Any]:
+    return yaml.safe_load((ROOT / path).read_text(encoding="utf-8"))
+
+
+def _first_job(flow: dict[str, Any]) -> dict[str, Any]:
+    return next(iter(flow["jobs"].values()))
+
+
+def _all_steps(flow: dict[str, Any]) -> list[dict[str, Any]]:
+    return [step for job in flow["jobs"].values() for step in job.get("steps", [])]
+
+
+def _report_step(flow: dict[str, Any]) -> dict[str, Any]:
+    [step] = [step for step in _all_steps(flow) if step.get("name") == "Report the run"]
+    return step
+
+
+def test_workflows_put_report_first() -> None:
+    for path, first in WORKFLOWS.items():
+        flow = _workflow(path)
+        steps = _first_job(flow)["steps"]
+        assert next(iter(flow["jobs"])) == first and steps[0]["name"] == "Report the run", path
+        assert any(step.get("uses", "").startswith("actions/checkout@") for step in steps[1:]), path
+        assert [step.get("name") for step in _all_steps(flow)].count("Report the run") == 1, path
+
+
+def test_report_step_has_exact_env_and_no_secret_or_if() -> None:
+    repo = "${{ github.repository }}"
+    for path in WORKFLOWS:
+        flow = _workflow(path)
+        step = _report_step(flow)
+        if path.endswith("book.yml"):   # its workflow sets no REPO
+            assert step["env"] == {"REPO": repo, "PING_URL": PING_URL}
+        else:
+            assert step["env"] == {"PING_URL": PING_URL} and flow["env"]["REPO"] == repo, path
+        assert "if" not in step and "secrets." not in json.dumps(step), path
+        assert step["run"].count("curl") == 1 and "--max-time 10" in step["run"], path
+        assert not any("PING_URL" in json.dumps(other) for other in _all_steps(flow) if other is not step), path
+
+
+def test_report_scripts_and_urls_are_identical() -> None:
+    steps = [_report_step(_workflow(path)) for path in WORKFLOWS]
+    assert [step["run"] for step in steps] == [APPROVED_RUN_SCRIPT] * 3
+    assert [step["env"]["PING_URL"] for step in steps] == [PING_URL] * 3

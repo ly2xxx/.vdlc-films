@@ -113,6 +113,8 @@ Read on Dec 25, 2026 (`main` at 6c8a9e8).
   A plan is `{"film", "seconds", "frames", "scenes", "lines", "captions", "sounds"}`; a scene in it has `start`, `open`, `end` and `cues` (when
   each claim is told). `silent(lines)` has the shape of a recording's `lines`. Test helpers `LONG` and
   `big(traveller, stops)` are in `tests/explain/test_timeline.py`.
+- **Piece 6** (`vdlc_explain/sound.py`, `film.py`, feature 036): the names of its section. In `--out`: `voices.json` and `voice/`,
+  `<film>.wav`, `<film>.timeline.json`, `<repository>-for-everyone.mp4` and `…-for-developers.mp4`. Commands `voices`, `sound`, `film`, each with `--out`.
 
 ## Piece 1: Read the code
 

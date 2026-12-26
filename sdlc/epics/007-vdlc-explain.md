@@ -7,7 +7,7 @@ Design: [`docs/vdlc-explain.md`](../../docs/vdlc-explain.md) · Base branch: `ma
 | 1: Read the code | .vdlc-films | `031-vdlc-explain-piece-1-read-the` | [224](https://github.com/ly2xxx/.vdlc-films/issues/224) | [232](https://github.com/ly2xxx/.vdlc-films/pull/232) | merged |
 | 2: The map | .vdlc-films | `032-vdlc-explain-piece-2-the-map` | [234](https://github.com/ly2xxx/.vdlc-films/issues/234) | [241](https://github.com/ly2xxx/.vdlc-films/pull/241) | merged |
 | 3: The page | .vdlc-films | `033-vdlc-explain-piece-3-the-page` | [243](https://github.com/ly2xxx/.vdlc-films/issues/243) | [247](https://github.com/ly2xxx/.vdlc-films/pull/247) | merged |
-| 4: The lines | .vdlc-films | | | | planned |
+| 4: The lines | .vdlc-films | `034-vdlc-explain-piece-4-the-lines` | [249](https://github.com/ly2xxx/.vdlc-films/issues/249) | [253](https://github.com/ly2xxx/.vdlc-films/pull/253) | merged |
 | 5: The drawings | .vdlc-films | | | | planned |
 | 6: The films | .vdlc-films | | | | planned |
 | 7: The workflow | .vdlc-films | | | | planned |
@@ -22,7 +22,7 @@ The first real guide is the film studio's, for Yang to examine the next day.
 
 ## Next
 
-Piece 4.
+Piece 5.
 
 ## Deviations and follow-ups
 

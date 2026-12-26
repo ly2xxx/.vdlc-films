@@ -105,6 +105,10 @@ Read on Dec 25, 2026 (`main` at 6c8a9e8).
 - **Piece 3** (`vdlc_explain/page.py`, feature 033): `page(made)`, `pull_text(made, films, stills)`, `film_lines(root)`,
   `page_repo(root, pull, stills)`, and the escapes `plain`, `code`, `drawn`. Command `page [--pull FILE] [--stills TEXT]`. With
   `everyone.json` or `developer.json` there, the pull request's text has their numbered lines and offers `/line` and `/film`.
+- **Piece 4** (`vdlc_explain/lines.py`, feature 034): the names of its section, and `spoken(text)` (why nobody can say this aloud),
+  `aloud(text)`, `written(root)`, `to_make(root)` (the films that have lines), `Line`, `LinesError`. A scene is `{"scene", "parts", "claims"}`,
+  with names such as `door`, `belt:1`, `gate:1`, `talk:1`, `rooms`, `desk`, `end`. Command `lines [--note TEXT] [--reply ROWS]
+  [--for everyone|developer|both]`. Test helpers `say`, `joke`, `film(name, **changes)` are in `tests/explain/test_lines.py`.
 
 ## Piece 1: Read the code
 
@@ -188,6 +192,8 @@ Read on Dec 25, 2026 (`main` at 6c8a9e8).
 - Text is measured with the font: it shrinks to a minimum, then breaks into two rows; never cut or
   drawn over. A belt shows at most three machines at once and moves along.
 - Captions are one phrase, at the bottom, off the faces.
+- Names: `Stage(made, plan)` with `svg(t)`, `moments(plan)` (when each still is taken), `fit`, `label`, `plate`, `width`, `traveller`,
+  `part_drawn`, `stills_repo(root, out)`; `phrases(text)`. Command `stills [--out FOLDER]`, `explain-work` without it.
 - `timeline.py` is built here, because the stills need it: `silent(lines)` guesses how long each line takes,
   `timeline(map, film, lines, recorded)` places scenes, lines, captions and sounds.
 - `explain-tests.yml` runs `tests/explain` with the cartoon's packages, as `cartoon-tests.yml` does for
@@ -200,6 +206,10 @@ Read on Dec 25, 2026 (`main` at 6c8a9e8).
 
 - A scene lasts as long as its lines; movements are timed to the words that name them.
 - The cartoon's voices, sounds and music, the shows' mix and renderer; nothing is copied.
+- Names: `voices_repo(root, out, speak)`, `mix(plan, folder)`, `sound_repo(root, out)`, `video_name(repository, film)`, `film_repo(root, out)`.
+  `__main__.py` imports `sound` and `film` only inside `run`, because they need numpy.
+- In `--out`: `voices.json` (`said`: the text of each line; `lines`: seconds and mouth) and `voice/`, `<film>.wav`, `<film>.timeline.json`,
+  then the videos. A line changed since its recording stops `sound`.
 - `<repository>-for-everyone.mp4` and `<repository>-for-developers.mp4`, each checked for length,
   sound, loudness, and under 10 MB so that it can be attached to a comment.
 
@@ -208,6 +218,8 @@ Read on Dec 25, 2026 (`main` at 6c8a9e8).
 `.github/workflows/vdlc-github-explain.yml`, with the stages at the top of this page, and
 `templates/vdlc-explain.yml`, the caller for any repository.
 
+- `request.py`, command `request [--pull FILE]`: reads the event and writes the outputs `do` (start, map, line, lines, film or
+  nothing), `words`, `focus`, `for`, `number`; on a failure `__main__.py` writes the output `problem`.
 - Start: Run workflow, or an issue labelled `vdlc-explain`; optional `focus:` (a folder) and `for:`
   (`everyone`, `developer`, `both`). An empty issue is enough. Any default branch name.
 - Replies `/map note`, `/line`, `/lines note`, `/film`, only on `explain/guide`, only from an owner,

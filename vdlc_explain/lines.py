@@ -257,6 +257,8 @@ Rules:
 - A joke has "joke": true and only the traveller makes it. It answers the line before it, and states no fact about the project. Each one works in another way: a complaint, a boast, a confession, a misunderstanding, an excuse. About one
   joke in each scene, none that explains itself, none at the cost of real people. No two begin alike, and "I hope" is used once at most.
 - At most {SENTENCE} words a sentence, one or two sentences a line; at most {WORDS[film]} words in the whole film, better {WORDS[film] * 4 // 5}.
+- Whole sentences, as a person says them, with "the" and "a": "The finished book gets a voice", never "Finished book asks outside for cartoon". When there are too many words, tell less; never clip a sentence.
+- Every line is understood by somebody who hears it once and sees only its picture.
 - Only words that a voice can say: no symbols, no paths, no abbreviations with dots.
 - "mood" is one of happy, excited, shock, deadpan, or empty.
 {f'- The owner asks for this change: {note}' if note else ''}

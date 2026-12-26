@@ -19,3 +19,13 @@ Status: done.
 Deviations: the mix is its own function on the cartoon's sounds and the shows' loudness, because the cartoon's reads a book's acting plan. A stale line or a missing recording is an input error (exit code 2).
 
 Checked with `sdlc_stage.py verify --phase 2`: exit code 0.
+
+## Phase 3: Film rendering, media checks and the `film` command
+
+Status: done.
+
+`film_repo` draws every frame in Chrome with the cartoon's camera, joins them with the sound with the shows' renderer, makes a film over 10 MB smaller, and checks length, picture, sound and loudness.
+
+Deviations: a film that is still too big, or long, is a warning and is kept: it can be downloaded, only not attached to a comment. One without picture, sound or its whole length fails. The loudness is reported; the mix sets it.
+
+Checked with `sdlc_stage.py verify --phase 3`: exit code 0.

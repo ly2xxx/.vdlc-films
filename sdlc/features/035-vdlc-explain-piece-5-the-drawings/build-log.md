@@ -19,3 +19,13 @@ Status: done.
 Deviations: `phrases` is in timeline.py, because captions are timed. Texts are measured with the real font file (Vera Bold, which comes with reportlab), not with an average width. A label carries data-wide, the room it has, and the tests check every text against it.
 
 Checked with `sdlc_stage.py verify --phase 1`: exit code 0.
+
+## Phase 2: The Stage draws one still
+
+Status: done.
+
+`Stage(made, plan).svg(t)` draws any second of a film: door, belt, gate, talk, rooms, desk, end, with the traveller, who changes after each part, and the caption at the bottom. `moments(plan)` picks the seconds that show most.
+
+Deviations: the plan is the timeline's. An unknown look of a part or a traveller can't reach the drawings (the map's check allows only the fixed ones); it would be drawn as a plain box. The tests draw the fullest and the emptiest maps there may be.
+
+Checked with `sdlc_stage.py verify --phase 2`: exit code 0.

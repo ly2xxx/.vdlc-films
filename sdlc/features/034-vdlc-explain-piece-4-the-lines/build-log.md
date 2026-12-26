@@ -19,3 +19,13 @@ Status: done.
 Deviations: check_lines does not count a film's words again, because the owner may answer with a longer line; `arrange` keeps the limit for a model's lines. A missing traveller is the map's own check (`usable`).
 
 Checked with `sdlc_stage.py verify --phase 2`: exit code 0.
+
+## Phase 3: Add the `lines` command, replies and `--for`
+
+Status: done.
+
+`python -m vdlc_explain lines [--note TEXT] [--reply ROWS] [--for everyone|developer|both]`. A reply is one or several rows "/line 3 new words" or "/line 3 drop": all of them or none.
+
+Deviations: without --for, the films that already have lines are written again, or both when there are none, so that a note never brings back a film the owner did not want. "/lines note" reaches the command as --note: the workflow takes the reply apart. `edit` is its own function, because the cartoon's knows no films.
+
+Checked with `sdlc_stage.py verify --phase 3 --full`: exit code 0.

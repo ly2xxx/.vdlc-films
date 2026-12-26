@@ -21,6 +21,10 @@ NUMBERS = {"two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seve
 Line = dict[str, Any]
 
 
+class LinesError(ValueError):
+    pass
+
+
 # ---- the scenes ----
 
 def scenes(made: Map, film: str) -> list[dict[str, Any]]:
@@ -279,7 +283,7 @@ def write_film(made: Map, film: str, note: str, before: list[Line], other: list[
     return min(tries, key=lambda one: len(one[1]))
 
 
-# ---- files ----
+# ---- files and replies ----
 
 def read_lines(root: str | Path, film: str) -> list[Line]:
     path = Path(root) / GUIDE / f"{film}.json"
@@ -336,12 +340,53 @@ def check_lines(root: str | Path, made: Map) -> list[str]:
     return problems
 
 
-def lines_repo(root: str | Path = ".", note: str = "", films_for: str = "", post_json: PostJson = slow_post) -> tuple[Report, bool]:
+def edit(films: dict[str, list[Line]], reply: str) -> dict[str, list[Line]]:
+    """The lines after "/line 3 new words" or "/line 3 drop", one or several rows."""
+    rows = [" ".join(row.split()) for row in reply.replace("\r", "").splitlines() if row.strip()]
+    new = {film: [dict(line) for line in lines] for film, lines in films.items()}
+    done: set[int] = set()
+    for row in rows:
+        match = re.fullmatch(r"/line (\d{1,3}) (\S.*)", row)
+        if not match:
+            raise LinesError(f"write /line, the number, and the new words or drop, not \"{row[:60]}\"")
+        number, words = int(match.group(1)), match.group(2)
+        home = next((film for film, lines in new.items() if any(line["id"] == number for line in lines)), "")
+        if not home:
+            raise LinesError(f"there is no line {number}")
+        if number in done:
+            raise LinesError(f"line {number} is changed twice")
+        done.add(number)
+        if words.lower() == "drop":
+            scene = next(line["scene"] for line in new[home] if line["id"] == number)
+            if sum(line["scene"] == scene for line in new[home]) == 1:
+                raise LinesError(f"line {number} is the only one of its scene: write other words instead")
+            new[home] = [line for line in new[home] if line["id"] != number]
+            continue
+        if why := spoken(words):
+            raise LinesError(f"line {number} {why}")
+        if any(len(sentence.split()) > SENTENCE * 2 for sentence in sentences(words)) or len(words) > 300:
+            raise LinesError(f"line {number} is too long for one breath")
+        for line in new[home]:
+            if line["id"] == number:
+                line["text"] = words
+    return new
+
+
+def lines_repo(root: str | Path = ".", note: str = "", reply: str = "", films_for: str = "", post_json: PostJson = slow_post) -> tuple[Report, bool]:
     root, report = Path(root), Report("VDLC explain: the words")
     made = read_map(root)
     if why := usable(made):
         report.add("fail", "map.json", why)
         return report, False
+    if reply:
+        try:
+            films = edit({film: read_lines(root, film) for film in to_make(root)}, reply)
+        except LinesError as exc:
+            report.add("fail", "reply", str(exc))
+            return report, False
+        write_lines(root, films)
+        report.add("ok", "reply", " ".join(reply.split()))
+        return report, True
     note, films, last = " ".join(note.split())[:600], {}, 0
     wanted = [film for film in FILMS if film == films_for] or (written(root) if not films_for else []) or list(FILMS)
     for film in wanted:

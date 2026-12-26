@@ -19,3 +19,13 @@ Status: done.
 Deviations: films and stills are arguments: with none (as until piece 4) their sections are absent instead of saying "unclear", and /line and /film are not offered. `/map` always is.
 
 Checked with `sdlc_stage.py verify --phase 2`: exit code 0.
+
+## Phase 3: `page` command and CLI
+
+Status: done.
+
+`python -m vdlc_explain page [--pull FILE] [--stills TEXT]` writes docs/explain/README.md without a model.
+
+Deviations: the pull request's text goes to the file of --pull, for the workflow, instead of into the report. A broken map.json keeps read_map's own reason; one that lacks fields is an input error that points to check.
+
+Checked with `sdlc_stage.py verify --phase 3 --full`: exit code 0.

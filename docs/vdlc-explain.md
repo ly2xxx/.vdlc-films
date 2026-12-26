@@ -109,6 +109,10 @@ Read on Dec 25, 2026 (`main` at 6c8a9e8).
   `aloud(text)`, `written(root)`, `to_make(root)` (the films that have lines), `Line`, `LinesError`. A scene is `{"scene", "parts", "claims"}`,
   with names such as `door`, `belt:1`, `gate:1`, `talk:1`, `rooms`, `desk`, `end`. Command `lines [--note TEXT] [--reply ROWS]
   [--for everyone|developer|both]`. Test helpers `say`, `joke`, `film(name, **changes)` are in `tests/explain/test_lines.py`.
+- **Piece 5** (`vdlc_explain/timeline.py`, `stage.py`, `.github/workflows/explain-tests.yml`, feature 035): the names of its section.
+  A plan is `{"film", "seconds", "frames", "scenes", "lines", "captions", "sounds"}`; a scene in it has `start`, `open`, `end` and `cues` (when
+  each claim is told). `silent(lines)` has the shape of a recording's `lines`. Test helpers `LONG` and
+  `big(traveller, stops)` are in `tests/explain/test_timeline.py`.
 
 ## Piece 1: Read the code
 

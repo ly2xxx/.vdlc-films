@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -110,3 +112,29 @@ def test_report_scripts_and_urls_are_identical() -> None:
     steps = [_report_step(_workflow(path)) for path in WORKFLOWS]
     assert [step["run"] for step in steps] == [APPROVED_RUN_SCRIPT] * 3
     assert [step["env"]["PING_URL"] for step in steps] == [PING_URL] * 3
+
+
+def _run_report_script(tmp_path: Path, *, curl_exit: int) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    """The script as a run has it, with a stand-in curl that writes down its arguments, one on each line."""
+    tools, log = tmp_path / "bin", tmp_path / "curl-args.txt"
+    tools.mkdir()
+    curl = tools / "curl"
+    curl.write_text(f"#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > \"$CURL_LOG\"\nexit {curl_exit}\n", encoding="utf-8")
+    curl.chmod(0o755)
+    env = os.environ | {"PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "REPO": "owner/repo", "PING_URL": PING_URL, "CURL_LOG": str(log)}
+    done = subprocess.run(["bash", "-eo", "pipefail"], input=APPROVED_RUN_SCRIPT, text=True, capture_output=True, env=env, check=False)
+    return done, log.read_text(encoding="utf-8").splitlines()
+
+
+def test_report_script_success_payload_and_output(tmp_path: Path) -> None:
+    result, args = _run_report_script(tmp_path, curl_exit=0)
+    body = args[args.index("-d") + 1]
+    assert result.returncode == 0 and result.stdout == "Usage ping sent: repository name owner/repo\n"
+    assert body == '{"repository":"owner/repo","product":"vdlc"}' and json.loads(body) == {"repository": "owner/repo", "product": "vdlc"}
+    assert args[args.index("--max-time") + 1] == "10" and args[-1] == PING_URL
+
+
+def test_report_script_failure_warns_and_exits_zero(tmp_path: Path) -> None:
+    result, args = _run_report_script(tmp_path, curl_exit=22)
+    assert result.returncode == 0 and args
+    assert "::warning::The usage ping failed; the run goes on." in result.stdout and "Usage ping sent" not in result.stdout

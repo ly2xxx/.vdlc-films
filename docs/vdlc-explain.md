@@ -117,6 +117,10 @@ Read on Dec 25, 2026 (`main` at 6c8a9e8).
   `<film>.wav`, `<film>.timeline.json`, `<repository>-for-everyone.mp4` and `…-for-developers.mp4`. Commands `voices`, `sound`, `film`, each with `--out`.
 - **Piece 7** (`vdlc_explain/request.py`, `.github/workflows/vdlc-github-explain.yml`, `templates/vdlc-explain.yml`, feature 037):
   the names of its section. The template's label is `vdlc-explain`, its inputs are `focus`, `for` and `private-ok`.
+- **Piece 8** (`ly2xxx/vdlc-plugin` 0.7.0, its pull request 9, and this repository's `README.md`): the skill `vdlc-github-explain`, the
+  setup's last part "Explain a repository", and the test that keeps the older setup steps word for word.
+- **After the first real guide**: the map prompt asks for everything the README says the project makes; `lines.flat(lines)` finds dull
+  wording, which is sent back once and never costs a line.
 
 ## Piece 1: Read the code
 

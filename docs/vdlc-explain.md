@@ -96,6 +96,12 @@ Read on Dec 25, 2026 (`main` at 6c8a9e8).
   `ExplainInputError(ValueError)` for exit 2. The command is `python -m vdlc_explain [--root R] scan [--focus F] [--read PATH…]
   [--out FILE]`; `__main__.py` has `build_parser()`, `run(args)`, `main(argv)`. Test fixture `repository(files, name)`
   in `tests/explain/conftest.py`. Links are never listed; a workflow is read with yaml.
+- **Piece 2** (`vdlc_explain/map.py`, feature 032): `read_map(root)`, `write_map(root, made)`, `check_map(answer, root, clip)` →
+  the map and what is wrong, `claims(made)` → rows of name, entry and sentence, `usable(made)` → why no guide can be made or "",
+  `check_repo(root)`, `map_repo(root, focus, note, post_json)`, `walk`, and `Map`, `PostJson`, `LOOKS`, `TRAVELLERS`. Commands
+  `map [--focus F] [--note TEXT]` and `check`. Every entry of a claim has `evidence` and `support`; `words` have neither.
+  `left_out` holds sentences. `start.read_first` is always a list. `check` writes line numbers that moved. Test helpers `quote`, `MAP`, `answer`,
+  `Model` and `mapped` are in `tests/explain/test_map_check.py`. `post_json` is the function that sends.
 
 ## Piece 1: Read the code
 

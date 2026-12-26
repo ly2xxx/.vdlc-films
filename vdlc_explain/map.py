@@ -304,6 +304,8 @@ Say how it works, not how good it is.
 Rules:
 - Every claim has evidence: a path and a quote. The quote is copied letter by letter from ONE line of the files below, {QUOTE} characters or more, without the line number. Choose the line
   that shows the claim is true, best the code or workflow that does it. A claim you can't quote, you leave out. Never guess.
+- The traveller is a thing that somebody brings, as they would call it: a sketch, an order, a question. Never a folder, a part, a run or a workflow of this project. "plain" says what a part does for
+  somebody, never that it "asks an outside helper".
 - 3 to 8 parts, the ones that matter most, on one level: either steps of the work or groups of files, not a mixture of big and tiny things. "path" is a folder or file of this repository.
 - Together the parts cover everything that the README says this project makes, runs or offers, each under the name its owner gives it, also what is not on the main way: a second product, a daily job. A check or an approval is a decision, never a part.
 - Work that is done by another repository, company or service is a part with "outside": true and "path": "". Say only what this repository asks of it.

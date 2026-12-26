@@ -28,6 +28,8 @@ def build_parser() -> argparse.ArgumentParser:
     words.add_argument("--note", default="", help="What to change in the words that are there.")
     words.add_argument("--reply", default="", help='One or more rows such as "/line 3 new words" or "/line 3 drop".')
     words.add_argument("--for", dest="films", choices=("everyone", "developer", "both"), default="", help="Which film; without it those that are there, or both.")
+    for name, says in (("stills", "A picture of each scene. Needs Chrome, no voices."),):
+        commands.add_parser(name, help=says).add_argument("--out", default="explain-work", help="The folder for what is never committed; explain-work without it.")
     return parser
 
 
@@ -40,6 +42,9 @@ def run(args: argparse.Namespace) -> tuple[Report, bool]:
         return page_repo(args.root, args.pull, args.stills)
     if args.command == "lines":
         return lines_repo(args.root, args.note, args.reply, args.films)
+    if args.command == "stills":
+        from vdlc_explain.stage import stills_repo
+        return stills_repo(args.root, args.out)
     return scan(args.root, args.focus, args.read, args.out)
 
 

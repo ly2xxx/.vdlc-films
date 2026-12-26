@@ -17,6 +17,7 @@
 #
 # Secret: OLLAMA_API_KEY.
 # Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests" must be on.
+# Each run reports this repository's name to the engine's author: https://github.com/ly2xxx/.vdlc-films/blob/main/LICENSING.md#usage-tracking
 name: VDLC Explain
 
 run-name: "Explain · ${{ github.event_name == 'workflow_dispatch' && (inputs.focus || 'the whole repository') || format('from #{0}', github.event.issue.number) }}"

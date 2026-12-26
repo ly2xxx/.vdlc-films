@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -223,6 +224,7 @@ def plain_lines(scene: dict[str, Any], made: Map) -> list[Line]:
 
 def facts(made: Map, film: str) -> list[dict[str, Any]]:
     says = {name: text for name, _, text in claims(made)}
+    says |= {f"part:{part['id']}": f"{part['label']}: {part['plain']}" + (f" {part['dev']}" if film == "developer" else "") for part in made["parts"]}
     if made["start"].get("read_first"):
         says["start:read_first"] = f"These files are read first: {', '.join(made['start']['read_first'])} (they are shown on the screen)"
     shown = {"door": "the traveller arrives and somebody says what this place is for", "belt": "a moving belt carries the traveller from machine to machine", "gate": "a closed gate: somebody or something decides",
@@ -240,14 +242,20 @@ Two voices:
 - "narrator": calm and dry, tells what happens.
 - "traveller": {made['traveller'].get('name') or 'the thing that travels through'}, a small nervous creature with a face, on its way through the project for the first time. It says "I".
 
-How it should sound: short, concrete, a little funny. An example from another film, about a doodle that becomes a picture book:
-narrator: "This morning, he was a doodle." / traveller, joke: "Well, rude." / narrator: "Then it stops. Only a person can let him through." / traveller, joke: "I've been very good."
+How it should sound: short, concrete, a little funny, like one person telling another what happens next. An example from another film, about a tool library where a drill is lent out:
+narrator: "Somebody needs a hole in a wall. That is where this begins." / traveller, joke: "Finally. I have been in a drawer since May."
+narrator: "First the desk writes down who takes it, and until when." / traveller, joke: "He spelled me with one L."
+narrator: "Now it stops. If the last loan never came back, the answer is no." / traveller, joke: "That was the ladder. Ask the ladder."
+narrator: "And on Friday it comes home, and is checked for dust." / traveller, joke: "I have seen things. Mostly walls."
 
 Rules:
 - Write lines for every scene below, in this order. A scene has 1 to 5 lines. In a "belt" scene each part gets a line of its own, in the order of "parts". A "gate" says who decides and what a yes and a no lead to.
 - One story: the traveller goes in at the first scene, is changed by each part, waits at the gate, comes out at the end. Later lines may refer to earlier ones.
 - A line that tells something names in "from" the claims it tells, only claims of its own scene. It says no more than they say. No other facts, numbers or names.
-- A joke has "joke": true and only the traveller makes it. It is a feeling, a small worry or a wrong hope, and states no fact about the project. About one joke in each scene, none that explains itself, none at the cost of real people.
+- Say what happens, not what there is: "The book keeps the order until noon", never "The book is a part" or "A person decides. Yes runs the next step". Link the lines: first, then, meanwhile, and only now.
+- What an earlier scene has told is not told again. If a later scene shows the same part, say something new about it, or name several parts in one line.
+- A joke has "joke": true and only the traveller makes it. It answers the line before it, and states no fact about the project. Each one works in another way: a complaint, a boast, a confession, a misunderstanding, an excuse. About one
+  joke in each scene, none that explains itself, none at the cost of real people. No two begin alike, and "I hope" is used once at most.
 - At most {SENTENCE} words a sentence, one or two sentences a line; at most {WORDS[film]} words in the whole film, better {WORDS[film] * 4 // 5}.
 - Only words that a voice can say: no symbols, no paths, no abbreviations with dots.
 - "mood" is one of happy, excited, shock, deadpan, or empty.
@@ -268,16 +276,28 @@ FACTS>>>
 """
 
 
+def flat(lines: list[Line]) -> list[str]:
+    """What is allowed, but dull: said once to the model, and never a reason to throw a line away."""
+    dull = [f'"{line["text"][:80]}" says what there is, not what happens' for line in lines if re.search(r"\b(is|are) (a|one|another) part\b|\b(yes|no) (runs|makes|leaves|leads|rejects|means|starts|stops)\b", line["text"], re.IGNORECASE)]
+    openings = Counter(" ".join(re.findall(r"[\w']+", line["text"].lower())[:2]) for line in lines)
+    dull += [f'{count} lines begin with "{words}": begin each in its own way' for words, count in openings.items() if count > 2]
+    told = Counter(line["text"].lower().strip(" .!?") for line in lines)
+    return dull + [f'"{text[:80]}" is said twice' for text, count in told.items() if count > 1]
+
+
 def write_film(made: Map, film: str, note: str, before: list[Line], other: list[Line], post_json: PostJson) -> tuple[list[Line], list[str]]:
     prompt = lines_prompt(made, film, note, before, other)
     answer = _ask(prompt, post_json)
     lines, problems = arrange(answer, made, film)
-    if not problems:
+    dull = flat(lines)
+    if not problems and not dull:
         return lines, []
-    again = _ask(prompt + "\nYour last answer broke these rules:\n- " + "\n- ".join(problems[:20]) + f"\nThis was your last answer:\n{json.dumps(answer if not isinstance(answer, Exception) else str(answer), ensure_ascii=False)[:15_000]}\n"
+    again = _ask(prompt + "\nYour last answer broke these rules:\n- " + "\n- ".join((problems + dull)[:20]) + f"\nThis was your last answer:\n{json.dumps(answer if not isinstance(answer, Exception) else str(answer), ensure_ascii=False)[:15_000]}\n"
                  "Answer again, all scenes, with these mended.\n", post_json)
-    lines, second = arrange(again, made, film)
-    if not second:
+    better, second = arrange(again, made, film)
+    if not second and (problems or len(flat(better)) <= len(dull)):
+        return better, []
+    if not problems:   # it was only dull
         return lines, []
     tries = [arrange(one, made, film, keep=True) for one in (again, answer)]   # what is good of the better try, the map's own words for the rest
     return min(tries, key=lambda one: len(one[1]))

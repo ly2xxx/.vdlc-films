@@ -6,7 +6,7 @@ import pytest
 
 from tests.explain.test_lines import film, joke, root, say   # root is the fixture
 from tests.explain.test_map_check import MAP, Model
-from vdlc_explain.lines import FILMS, WORDS, arrange, check_lines, lines_repo, read_lines, spoken, to_make, written
+from vdlc_explain.lines import FILMS, WORDS, arrange, check_lines, flat, lines_repo, read_lines, spoken, to_make, written
 from vdlc_explain.map import check_map, read_map
 from vdlc_explain.page import pull_text
 from vdlc_explain.scan import ExplainInputError
@@ -51,6 +51,31 @@ def test_too_many_words_lose_the_jokes_first(root) -> None:
     lines_repo(root, post_json=Model(long, long, film("developer")))
     lines = read_lines(root, "everyone")
     assert sum(len(line["text"].split()) for line in lines) <= WORDS["everyone"] and check_lines(root, read_map(root)) == [] and not any("tired" in line["text"] for line in lines)
+
+
+def test_dull_words_are_found() -> None:
+    told = [say("narrator", text) for text in ("Film folder is a part. It holds pictures.", "A person decides. Yes runs the next step.", "I hope they like me.", "I hope I sound brave.", "I hope it is soft.", "Wait here.", "Wait here!")]
+    found = " / ".join(flat(told))
+    assert found.count("says what there is, not what happens") == 2 and '3 lines begin with "i hope"' in found and found.endswith('"wait here" is said twice')
+    assert flat([say("narrator", "First the desk writes down who takes it."), joke("I hope they like me.")]) == []
+
+
+def dull(name: str = "everyone") -> dict:
+    return film(name, door=[say("narrator", "The order page is a part.", "purpose"), joke("I was told there would be soup.")])
+
+
+def test_a_dull_answer_is_asked_for_once_more(root) -> None:
+    model = Model(dull(), film(), film("developer"))
+    assert lines_repo(root, post_json=model)[1]
+    assert len(model.asked) == 3 and '"The order page is a part." says what there is, not what happens' in model.asked[1]
+    assert read_lines(root, "everyone")[0]["text"] == film()["scenes"][0]["lines"][0]["text"]
+
+
+@pytest.mark.parametrize("second", [OSError("busy"), {"scenes": []}, dull()])
+def test_a_dull_answer_is_better_than_none(root, second) -> None:
+    report, clean = lines_repo(root, post_json=Model(dull(), second, film("developer")))
+    assert clean and all(row.status == "ok" for row in report.rows), report.markdown()
+    assert read_lines(root, "everyone")[0]["text"] == "The order page is a part."
 
 
 def test_a_note_keeps_the_rest(root) -> None:
